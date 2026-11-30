@@ -3252,6 +3252,28 @@
         if (emp) emp.classList.add('hidden');
     };
 
+    // Mapas: assets/mapas/index.json lista los contratos que tienen archivo ({ "<N°>": ["kmz","kml"] }).
+    // Así no se piden .kmz/.kml/.geojson de contratos sin mapa (evita cientos de errores 404 al cargar).
+    let _indiceMapas;
+    async function cargarIndiceMapas() {
+        if (_indiceMapas !== undefined) return _indiceMapas;
+        try {
+            const r = await fetch('./assets/mapas/index.json', { cache: 'no-cache' });
+            _indiceMapas = r.ok ? await r.json() : null;
+        } catch (e) { _indiceMapas = null; }
+        return _indiceMapas;
+    }
+    window.cargarIndiceMapas = cargarIndiceMapas;
+    const _loadMapData = window.loadMapData;
+    if (typeof _loadMapData === 'function') {
+        window.loadMapData = async function (num) {
+            const idx = await cargarIndiceMapas();
+            const n = norm(num);
+            if (idx && n && !Object.prototype.hasOwnProperty.call(idx, n)) return null; // sin mapa en el repo
+            return _loadMapData.apply(this, arguments);
+        };
+    }
+
     const _openDDF = window.openDDFModal;
     if (typeof _openDDF === 'function') {
         window.openDDFModal = function (row) {
