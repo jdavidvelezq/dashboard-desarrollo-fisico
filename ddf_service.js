@@ -3254,14 +3254,14 @@
 
     // Mapas: assets/mapas/index.json lista los contratos que tienen archivo ({ "<N°>": ["kmz","kml"] }).
     // Así no se piden .kmz/.kml/.geojson de contratos sin mapa (evita cientos de errores 404 al cargar).
-    let _indiceMapas;
-    async function cargarIndiceMapas() {
-        if (_indiceMapas !== undefined) return _indiceMapas;
-        try {
-            const r = await fetch('./assets/mapas/index.json', { cache: 'no-cache' });
-            _indiceMapas = r.ok ? await r.json() : null;
-        } catch (e) { _indiceMapas = null; }
-        return _indiceMapas;
+    let _indiceMapasPromesa = null;
+    function cargarIndiceMapas() {
+        if (!_indiceMapasPromesa) {
+            _indiceMapasPromesa = fetch('./assets/mapas/index.json', { cache: 'no-cache' })
+                .then(r => r.ok ? r.json() : null)
+                .catch(() => null);
+        }
+        return _indiceMapasPromesa;
     }
     window.cargarIndiceMapas = cargarIndiceMapas;
     const _loadMapData = window.loadMapData;
@@ -3269,7 +3269,22 @@
         window.loadMapData = async function (num) {
             const idx = await cargarIndiceMapas();
             const n = norm(num);
-            if (idx && n && !Object.prototype.hasOwnProperty.call(idx, n)) return null; // sin mapa en el repo
+            if (!idx || !n) return _loadMapData.apply(this, arguments);
+            if (!Object.prototype.hasOwnProperty.call(idx, n)) return null; // sin mapa en el repo
+            const exts = idx[n] || [];
+            // Si no hay .kmz, pedir directamente el formato que existe (evita el 404 del .kmz)
+            if (!exts.includes('kmz') && (exts.includes('kml') || exts.includes('geojson'))) {
+                try {
+                    if (typeof globalRawMapDataCache !== 'undefined' && globalRawMapDataCache[n] !== undefined) return globalRawMapDataCache[n];
+                    const ext = exts.includes('kml') ? 'kml' : 'geojson';
+                    const r = await fetch(`./assets/mapas/${n}.${ext}`);
+                    if (r.ok) {
+                        const res = ext === 'kml' ? { type: 'kml', data: await r.text() } : { type: 'geojson', data: await r.json() };
+                        if (typeof globalRawMapDataCache !== 'undefined') globalRawMapDataCache[n] = res;
+                        return res;
+                    }
+                } catch (e) { /* si falla, se usa la carga original */ }
+            }
             return _loadMapData.apply(this, arguments);
         };
     }
