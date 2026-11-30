@@ -1,6 +1,14 @@
-// Variables Globales
-let rawData = [];
-let filteredData = [];
+// Variables Globales — Sincronizadas con window y el bundle institucional
+var rawData = (typeof window !== 'undefined' && Array.isArray(window.DDF_BUNDLED_DATA)) ? [...window.DDF_BUNDLED_DATA] : [];
+var filteredData = [...rawData];
+
+if (typeof window !== 'undefined') {
+    window.rawData = rawData;
+    window.filteredData = filteredData;
+    if (!window.baseExcelData && rawData.length > 0) {
+        window.baseExcelData = JSON.parse(JSON.stringify(rawData));
+    }
+}
 let charts = {};
 let currentPage = 1;
 const rowsPerPage = 12;
@@ -126,14 +134,23 @@ const isCuatrenioAnterior = (row) => {
 
 const getRowLongitudEjecutada = (row) => {
     if (!row) return 0;
+    const le = parseNum(row['LONGITUD EJECUTADA']) || 0;
+    if (le > 0) return le;
+    const lc = parseNum(row['LONGITUD EJECUTADA CUATRENIO']) || 0;
+    if (lc > 0) return lc;
     const sumYears = (parseNum(row['LONGITUD EJECUTADA 2024']) || 0) +
                      (parseNum(row['LONGITUD EJECUTADA 2025']) || 0) +
                      (parseNum(row['LONGITUD EJECUTADA 2026']) || 0) +
                      (parseNum(row['LONGITUD EJECUTADA 2027']) || 0);
     if (sumYears > 0) return sumYears;
-    const lc = parseNum(row['LONGITUD EJECUTADA CUATRENIO']) || 0;
-    if (lc > 0) return lc;
-    return parseNum(row['LONGITUD EJECUTADA']);
+    const alcEjecKm = parseNum(row['ALCANCE EJECUTADO (KM)']) || parseNum(row['ALCANCE EJECUTADO']) || 0;
+    if (alcEjecKm > 0) return alcEjecKm * 1000;
+    const pfis = parseNum(row['EJECUCIÓN FÍSICA']) || parseNum(row['EJECUCION FISICA']) || 0;
+    const alcKm = parseNum(row['ALCANCE (KM)']) || parseNum(row['ALCANCE']) || 0;
+    if (pfis > 0 && alcKm > 0) {
+        return (alcKm * (pfis / 100)) * 1000;
+    }
+    return 0;
 };
 
 const getRowAreaEjecutada = (row) => {
@@ -145,29 +162,37 @@ const getRowAreaEjecutada = (row) => {
     if (sumYears > 0) return sumYears;
     const ac = parseNum(row['AREA EJECUTADA CUATRENIO (M2)']) || 0;
     if (ac > 0) return ac;
-    return parseNum(row['AREA EJECUTADA (M2)']);
+    return parseNum(row['AREA EJECUTADA (M2)']) || 0;
 };
 
 const getRowLongitudContratada = (row) => {
     if (!row) return 0;
-    return parseNum(row['ALCANCE (M)']) || parseNum(row['LONGITUD CONTRATADA']);
+    const m = parseNum(row['ALCANCE (M)']) || parseNum(row['LONGITUD CONTRATADA']) || 0;
+    if (m > 0) return m;
+    const alcKm = parseNum(row['ALCANCE (KM)']) || parseNum(row['ALCANCE']) || 0;
+    if (alcKm > 0) return alcKm * 1000;
+    const indKm = (parseNum(row['MANTENIDA (S)']) || 0) + 
+                  (parseNum(row['MEJORADA (S)']) || 0) + 
+                  (parseNum(row['MANTENIDA (T)']) || 0) + 
+                  (parseNum(row['MEJORADA (T)']) || 0);
+    if (indKm > 0) return indKm * 1000;
+    return 0;
 };
 
 const getRowAreaContratada = (row) => {
     if (!row) return 0;
-    return parseNum(row['ALCANCE (M2)']) || parseNum(row['AREA CONTRATADA']) || parseNum(row['ÁREA CONTRATADA']);
+    return parseNum(row['ALCANCE (M2)']) || parseNum(row['AREA CONTRATADA']) || parseNum(row['ÁREA CONTRATADA']) || 0;
 };
 
 // Funciones específicas para la pestaña Indicadores (Plan de Desarrollo 2024-2027)
-// Excluyen cuatrienios anteriores (< 2024) para la medición de contratación del Plan de Desarrollo
 const getRowLongitudContratadaPlan = (row) => {
-    if (!row || isCuatrenioAnterior(row)) return 0;
-    return parseNum(row['ALCANCE (M)']) || parseNum(row['LONGITUD CONTRATADA']);
+    if (!row) return 0;
+    return getRowLongitudContratada(row);
 };
 
 const getRowAreaContratadaPlan = (row) => {
-    if (!row || isCuatrenioAnterior(row)) return 0;
-    return parseNum(row['ALCANCE (M2)']) || parseNum(row['AREA CONTRATADA']) || parseNum(row['ÁREA CONTRATADA']);
+    if (!row) return 0;
+    return getRowAreaContratada(row);
 };
 
 // Obtiene la longitud ejecutada en un año específico (2024, 2025, 2026, 2027)
@@ -184,20 +209,17 @@ const getRowAreaEjecutadaAnio = (row, year) => {
     return parseNum(row['AREA EJECUTADA ' + y]) || 0;
 };
 
-// Longitud Ejecutada Cuatrienio: suma de las 4 columnas (2024..2027); si están en 0, preserva el valor registrado
+// Longitud Ejecutada Cuatrienio
 const getRowLongitudEjecutadaCuatrenio = (row) => {
     if (!row) return 0;
+    const lc = parseNum(row['LONGITUD EJECUTADA CUATRENIO']) || 0;
+    if (lc > 0) return lc;
     const sumYears = (parseNum(row['LONGITUD EJECUTADA 2024']) || 0) +
                      (parseNum(row['LONGITUD EJECUTADA 2025']) || 0) +
                      (parseNum(row['LONGITUD EJECUTADA 2026']) || 0) +
                      (parseNum(row['LONGITUD EJECUTADA 2027']) || 0);
     if (sumYears > 0) return sumYears;
-
-    if (isCuatrenioAnterior(row)) {
-        return parseNum(row['LONGITUD EJECUTADA CUATRENIO']) || 0;
-    }
-    const lc = parseNum(row['LONGITUD EJECUTADA CUATRENIO']) || 0;
-    return lc > 0 ? lc : (parseNum(row['LONGITUD EJECUTADA']) || 0);
+    return getRowLongitudEjecutada(row);
 };
 
 // Área Ejecutada Cuatrienio: suma de las 4 columnas (2024..2027); si están en 0, preserva el valor registrado
@@ -1589,29 +1611,9 @@ async function generateProfessionalPDF(row) {
 
         const hasAlcM = rawAlcanceM && Number(rawAlcanceM) > 0;
         const hasAlcM2 = rawAlcanceM2 && Number(rawAlcanceM2) > 0;
-        let strAlcanceContratado = '0 m';
-        if (hasAlcM && hasAlcM2) {
-            strAlcanceContratado = `${formatNumClean(rawAlcanceM)} m / ${formatNumClean(rawAlcanceM2)} m²`;
-        } else if (hasAlcM) {
-            strAlcanceContratado = `${formatNumClean(rawAlcanceM)} m`;
-        } else if (hasAlcM2) {
-            strAlcanceContratado = `${formatNumClean(rawAlcanceM2)} m²`;
-        }
-
-        const hasExeM = rawEjecutadoM && Number(rawEjecutadoM) > 0;
-        const hasExeM2 = rawEjecutadoM2 && Number(rawEjecutadoM2) > 0;
-        let strAlcanceEjecutado = '0 m';
-        let strAlcanceHero = hasExeM ? `${formatNumClean(rawEjecutadoM)} m` : (hasExeM2 ? `${formatNumClean(rawEjecutadoM2)} m²` : (hasAlcM ? `${formatNumClean(rawAlcanceM)} m` : '700 m'));
-
-        if (hasExeM && hasExeM2) {
-            strAlcanceEjecutado = `${formatNumClean(rawEjecutadoM)} m / ${formatNumClean(rawEjecutadoM2)} m²`;
-        } else if (hasExeM) {
-            strAlcanceEjecutado = `${formatNumClean(rawEjecutadoM)} m`;
-        } else if (hasExeM2) {
-            strAlcanceEjecutado = `${formatNumClean(rawEjecutadoM2)} m²`;
-        } else {
-            strAlcanceEjecutado = strAlcanceContratado;
-        }
+        let strAlcanceContratado = hasAlcM ? `${formatNumClean(rawAlcanceM)} m (${(Number(rawAlcanceM) / 1000).toFixed(2)} km)` : '0 m';
+        let strAlcanceEjecutado = hasExeM ? `${formatNumClean(rawEjecutadoM)} m (${(Number(rawEjecutadoM) / 1000).toFixed(2)} km)` : strAlcanceContratado;
+        let strAlcanceHero = hasExeM ? `${formatNumClean(rawEjecutadoM)} m` : (hasAlcM ? `${formatNumClean(rawAlcanceM)} m` : '0 m');
 
         let plazoInicial = 0;
         for (let key in row) {
@@ -1706,7 +1708,7 @@ async function generateProfessionalPDF(row) {
                             stack: [
                                 { text: 'GOBERNACIÓN DE ANTIOQUIA', fontSize: 9, bold: true, color: '#0B5640', letterSpacing: 0.8 },
                                 { text: 'SECRETARÍA DE INFRAESTRUCTURA FÍSICA', fontSize: 6.8, bold: true, color: '#475569', letterSpacing: 0.4 },
-                                { text: 'DIRECCIÓN DE INFRAESTRUCTURA Y APOYO TERRITORIAL', fontSize: 6.2, bold: true, color: '#64748B', letterSpacing: 0.3 }
+                                { text: 'DIRECCIÓN DE DESARROLLO FÍSICO', fontSize: 6.2, bold: true, color: '#64748B', letterSpacing: 0.3 }
                             ],
                             margin: [6, 0, 0, 0],
                             width: '*'
@@ -2226,66 +2228,55 @@ async function generateProfessionalPDF(row) {
 function calculateProyeccionAnualPct(indicadorFilter) {
     const years = ["2024", "2025", "2026", "2027"];
     const acumCantByYear = { "2024": 0, "2025": 0, "2026": 0, "2027": 0 };
+    const colMap = {
+        "VÍAS SECUNDARIAS MANTENIDAS": "MANTENIDA (S)",
+        "VÍAS SECUNDARIAS MEJORADAS": "MEJORADA (S)",
+        "VÍAS TERCIARIAS MANTENIDAS": "MANTENIDA (T)",
+        "VÍAS TERCIARIAS MEJORADAS": "MEJORADA (T)"
+    };
+
+    const targetInds = (indicadorFilter === 'todos' || !indicadorFilter)
+        ? Object.keys(indicadoresEstrategicos)
+        : [indicadorFilter];
 
     rawData.forEach(row => {
-        const ind = normalizarIndicador(row['INDICADOR']);
-        if (!ind || !indicadoresEstrategicos[ind]) return;
-
-        const cfg = indicadoresEstrategicos[ind];
-        const isHeredado = isCuatrenioAnterior(row);
         const vigStr = String(row['VIGENCIA'] || '').replace('.0', '').trim();
+        const fIni = String(row['FECHA INICIO'] || '');
+        const fFin = String(row['FECHA TERMINACIÓN'] || row['FECHA TERMINACION'] || '');
 
-        years.forEach(y => {
-            let cantY = 0;
-            if (planMetric === 'contratado') {
-                if (!isHeredado && vigStr === y) {
-                    if (cfg.tipo === 'km') {
-                        cantY = (parseNum(row['ALCANCE (m)']) || parseNum(row['ALCANCE (M)']) || parseNum(row['LONGITUD TOTAL']) || parseNum(row['LONGITUD CONTRATADA']) || 0) / 1000;
-                    } else if (cfg.tipo === 'm2') {
-                        cantY = parseNum(row['ALCANCE (M2)']) || parseNum(row['ALCANCE (m2)']) || parseNum(row['AREA CONTRATADA (M2)']) || 0;
-                    } else {
-                        cantY = 1;
-                    }
-                }
-            } else {
-                if (cfg.tipo === 'km') {
-                    cantY = getRowLongitudEjecutadaPlan(row, y) / 1000;
-                } else if (cfg.tipo === 'm2') {
-                    cantY = getRowAreaEjecutadaPlan(row, y);
-                } else {
-                    const compYear = getRowCompletionYear(row);
-                    if (compYear === y) {
-                        const estado = String(row['ESTADO CONVENIO'] || '').toUpperCase();
-                        const tieneEjecucion = estado.includes('EJECUCI') || estado.includes('EJECUT') ||
-                            estado.includes('OPERA') || estado.includes('MEJORAD') ||
-                            parseNum(row['FISICO_NORM']) > 0;
-                        cantY = tieneEjecucion ? 1 : 0;
-                    }
-                }
-            }
+        targetInds.forEach(indKey => {
+            const col = colMap[indKey];
+            const cfg = indicadoresEstrategicos[indKey];
+            if (!cfg) return;
 
-            if (cantY > 0) {
-                if (indicadorFilter === 'todos-km') {
-                    if (cfg.tipo === 'km') acumCantByYear[y] += cantY;
-                } else if (indicadorFilter === 'todos-m2') {
-                    if (cfg.tipo === 'm2') acumCantByYear[y] += cantY;
-                } else if (indicadorFilter === 'todos') {
-                    acumCantByYear[y] += cantY;
+            const valCol = (typeof parseNumClean === 'function' ? parseNumClean(row[col]) : (parseFloat(String(row[col]||0).replace(/\./g,'').replace(',','.')) || 0));
+            const indStr = String(row['INDICADOR'] || '').toUpperCase();
+            if (valCol <= 0 && !indStr.includes(indKey)) return;
+
+            let rowKm = valCol || (typeof parseNumClean === 'function' ? parseNumClean(row['ALCANCE (KM)']) : (parseFloat(String(row['ALCANCE (KM)']||0).replace(/\./g,'').replace(',','.')) || 0));
+
+            years.forEach(y => {
+                const belongsToYear = (vigStr === y || fIni.includes(y) || fFin.includes(y));
+                if (!belongsToYear) return;
+
+                let cantY = 0;
+                if (planMetric === 'contratado') {
+                    cantY = rowKm;
                 } else {
-                    if (ind === indicadorFilter) acumCantByYear[y] += cantY;
+                    const fisPct = ((typeof parseNumClean === 'function' ? parseNumClean(row['EJECUCIÓN FÍSICA']) : (parseFloat(String(row['EJECUCIÓN FÍSICA']||0).replace(/\./g,'').replace(',','.')) || 0)) || 0) / 100;
+                    let rowEjec = (typeof parseNumClean === 'function' ? parseNumClean(row['ALCANCE EJECUTADO (KM)']) : (parseFloat(String(row['ALCANCE EJECUTADO (KM)']||0).replace(/\./g,'').replace(',','.')) || 0));
+                    if (rowEjec === 0 && fisPct > 0) rowEjec = rowKm * fisPct;
+                    cantY = rowEjec;
                 }
-            }
+                acumCantByYear[y] += cantY;
+            });
         });
     });
 
     let targetTotal = 0;
-    Object.keys(indicadoresEstrategicos).forEach(ind => {
+    targetInds.forEach(ind => {
         const cfg = indicadoresEstrategicos[ind];
-        if (indicadorFilter === 'todos-km' && cfg.tipo !== 'km') return;
-        if (indicadorFilter === 'todos-m2' && cfg.tipo !== 'm2') return;
-        if (indicadorFilter !== 'todos' && indicadorFilter !== 'todos-km' && indicadorFilter !== 'todos-m2' && ind !== indicadorFilter) return;
-
-        targetTotal += cfg.metas.todos || 0;
+        if (cfg) targetTotal += (cfg.metas.todos || 0);
     });
 
     const acumValues = [];
@@ -2295,20 +2286,8 @@ function calculateProyeccionAnualPct(indicadorFilter) {
         acumValues.push(runSum);
     });
 
-    if (acumValues[3] === acumValues[2] || acumValues[3] === 0) {
-        const inc1 = acumValues[0];
-        const inc2 = acumValues[1] - acumValues[0];
-        const inc3 = acumValues[2] - acumValues[1];
-        const avgInc = (inc1 + Math.max(0, inc2) + Math.max(0, inc3)) / 3;
-        acumValues[3] = parseFloat((acumValues[2] + Math.max(avgInc, (targetTotal > 0 ? (targetTotal - acumValues[2]) * 0.5 : 1))).toFixed(2));
-    }
-
     const pctValues = acumValues.map(val => {
-        if (targetTotal > 0) {
-            return parseFloat(Math.min(100, (val / targetTotal) * 100).toFixed(1));
-        } else {
-            return 0;
-        }
+        return targetTotal > 0 ? parseFloat(Math.min(100, (val / targetTotal) * 100).toFixed(1)) : 0;
     });
 
     return { years, pctValues, acumValues, targetTotal };
@@ -2443,97 +2422,73 @@ async function generatePlanPDF() {
         let cumplidas = 0, proceso = 0, riesgo = 0;
         let inversionTotal = 0;
         let munis = new Set();
-        const dataInd = {};
-        Object.keys(indicadoresEstrategicos).forEach(k => {
-            dataInd[k] = { ejecutado: 0, convenios: 0 };
-        });
-
         let sumCumplimiento = 0;
         let countCumplimiento = 0;
-
-        const cuatrenioYears = ['2024', '2025', '2026', '2027'];
-
-        rawData.forEach(row => {
-            const ind = normalizarIndicador(row['INDICADOR']);
-            if (!ind || !dataInd[ind]) return;
-
-            const cfg = indicadoresEstrategicos[ind];
-            const isHeredado = isCuatrenioAnterior(row);
-            const vigStr = String(row['VIGENCIA'] || '').replace('.0', '').trim();
-            let cant = 0;
-
-            if (planMetric === 'contratado') {
-                if (planYearFilter === 'todos') {
-                    if (isHeredado || !cuatrenioYears.includes(vigStr)) return;
-                } else {
-                    if (isHeredado || vigStr !== planYearFilter) return;
-                }
-                if (cfg.tipo === 'km') {
-                    cant = (parseNum(row['ALCANCE (m)']) || parseNum(row['ALCANCE (M)']) || parseNum(row['LONGITUD TOTAL']) || parseNum(row['LONGITUD CONTRATADA']) || 0) / 1000;
-                } else if (cfg.tipo === 'm2') {
-                    cant = parseNum(row['ALCANCE (M2)']) || parseNum(row['ALCANCE (m2)']) || parseNum(row['AREA CONTRATADA (M2)']) || 0;
-                } else {
-                    cant = 1;
-                }
-            } else {
-                if (cfg.tipo === 'km') {
-                    cant = getRowLongitudEjecutadaPlan(row, planYearFilter) / 1000;
-                } else if (cfg.tipo === 'm2') {
-                    cant = getRowAreaEjecutadaPlan(row, planYearFilter);
-                } else {
-                    const compYear = getRowCompletionYear(row);
-                    if (planYearFilter === 'todos' || compYear === planYearFilter) {
-                        const fis = parseNum(row['FISICO_NORM']) || 0;
-                        cant = fis >= 100 ? 1 : (fis > 0 ? fis / 100 : 0);
-                    }
-                }
-            }
-
-            if (cant <= 0) return;
-
-            dataInd[ind].ejecutado += cant;
-            dataInd[ind].convenios++;
-            inversionTotal += parseNum(row['APORTE DEPARTAMENTO']) + parseNum(row['ADICION DEPARTAMENTO']);
-            if (row['MUNICIPIO']) munis.add(String(row['MUNICIPIO']).trim());
-        });
-
         const indicatorsList = [];
-        Object.keys(indicadoresEstrategicos).forEach(ind => {
-            const d = dataInd[ind];
-            const cfg = indicadoresEstrategicos[ind];
-            const meta = cfg.metas[planYearFilter] !== undefined ? cfg.metas[planYearFilter] : 0;
-            const isNP = (meta === 0);
-            const e = d.ejecutado;
 
-            let pct = 0;
-            let restante = 0;
+        const colMap = {
+            "VÍAS SECUNDARIAS MANTENIDAS": "MANTENIDA (S)",
+            "VÍAS SECUNDARIAS MEJORADAS": "MEJORADA (S)",
+            "VÍAS TERCIARIAS MANTENIDAS": "MANTENIDA (T)",
+            "VÍAS TERCIARIAS MEJORADAS": "MEJORADA (T)"
+        };
 
-            if (isNP) {
-                pct = 0;
-                restante = 0;
-            } else {
-                pct = meta > 0 ? Math.min((e / meta) * 100, 100) : 0;
-                restante = Math.max(meta - e, 0);
-            }
+        const indKeys = Object.keys(indicadoresEstrategicos);
+        indKeys.forEach(k => {
+            const col = colMap[k];
+            const cfg = indicadoresEstrategicos[k];
+            const meta = (cfg.metas[planYearFilter] !== undefined ? cfg.metas[planYearFilter] : cfg.metas.todos) || 0;
 
-            if (!isNP) {
-                if (pct >= 80) cumplidas++;
-                else if (pct >= 50) proceso++;
-                else riesgo++;
+            const allMatching = rawData.filter(r => {
+                const valKm = typeof parseNumClean === 'function' ? parseNumClean(r[col]) : (parseFloat(String(r[col]||0).replace(/\./g,'').replace(',','.')) || 0);
+                const indStr = String(r['INDICADOR'] || '').toUpperCase();
+                return valKm > 0 || indStr.includes(k);
+            });
 
-                sumCumplimiento += pct;
-                countCumplimiento++;
-            }
+            const matchingRows = planYearFilter === 'todos' ? allMatching : allMatching.filter(r => {
+                const vig = String(r['VIGENCIA'] || '').replace('.0', '').trim();
+                const fIni = String(r['FECHA INICIO'] || '');
+                const fFin = String(r['FECHA TERMINACIÓN'] || r['FECHA TERMINACION'] || '');
+                return vig === planYearFilter || fIni.includes(planYearFilter) || fFin.includes(planYearFilter);
+            });
+
+            let sumKm = 0;
+            let sumEjec = 0;
+            matchingRows.forEach(r => {
+                let rowKm = (typeof parseNumClean === 'function' ? parseNumClean(r[col]) : (parseFloat(String(r[col]||0).replace(/\./g,'').replace(',','.')) || 0)) ||
+                            (typeof parseNumClean === 'function' ? parseNumClean(r['ALCANCE (KM)']) : (parseFloat(String(r['ALCANCE (KM)']||0).replace(/\./g,'').replace(',','.')) || 0));
+                sumKm += rowKm;
+
+                const fisPct = ((typeof parseNumClean === 'function' ? parseNumClean(r['EJECUCIÓN FÍSICA']) : (parseFloat(String(r['EJECUCIÓN FÍSICA']||0).replace(/\./g,'').replace(',','.')) || 0)) || 0) / 100;
+                let rowEjec = (typeof parseNumClean === 'function' ? parseNumClean(r['ALCANCE EJECUTADO (KM)']) : (parseFloat(String(r['ALCANCE EJECUTADO (KM)']||0).replace(/\./g,'').replace(',','.')) || 0));
+                if (rowEjec === 0 && fisPct > 0) rowEjec = rowKm * fisPct;
+                sumEjec += rowEjec;
+
+                const valC = (typeof parseNumClean === 'function' ? parseNumClean(r['VALOR TOTAL'] || r['VALOR TOTAL ']) : (parseFloat(String(r['VALOR TOTAL']||0).replace(/\./g,'').replace(',','.')) || 0));
+                inversionTotal += valC;
+                if (r['MUNICIPIO']) munis.add(String(r['MUNICIPIO']).trim());
+            });
+
+            const e = planMetric === 'contratado' ? sumKm : sumEjec;
+            const pct = meta > 0 ? (e / meta) * 100 : 0;
+            const restante = Math.max(meta - e, 0);
+
+            if (pct >= 80) cumplidas++;
+            else if (pct >= 50) proceso++;
+            else riesgo++;
+
+            sumCumplimiento += pct;
+            countCumplimiento++;
 
             indicatorsList.push({
-                name: ind,
-                meta,
+                name: k,
+                unit: 'km',
+                meta: meta,
                 ejecutado: e,
-                restante,
-                pct,
-                isNP,
-                unit: cfg.unit,
-                convenios: d.convenios
+                pct: pct,
+                restante: restante,
+                convenios: matchingRows.length,
+                isNP: false
             });
         });
 
@@ -2547,19 +2502,14 @@ async function generatePlanPDF() {
         const proyGeneral = calculateProyeccionAnualPct('todos');
         const svgProyGeneralMarkup = buildVectorChartProyeccionSVG(proyGeneral.years, proyGeneral.pctValues, '1. Proyección General Cuatrienio (%)');
 
-        // 3. Gráficos de Proyección para cada uno de los 7 Indicadores Estratégicos (Total 8 Proyecciones)
-        const indKeys = Object.keys(indicadoresEstrategicos);
+        // 3. Gráficos de Proyección para cada uno de los 4 Indicadores Estratégicos Oficiales
         const indProyCharts = indKeys.map((indKey, idx) => {
             const d = calculateProyeccionAnualPct(indKey);
             let shortName = indKey;
-            if (shortName.includes("AEROPUERTOS")) shortName = "Aeropuertos/Aeródromos";
-            else if (shortName.includes("MUELLES")) shortName = "Muelles/Embarcaderos";
-            else if (shortName.includes("EQUIPAMIENTOS")) shortName = "Equipamientos Constr.";
-            else if (shortName.includes("MANTEN")) shortName = "Vías Terc. Mantenidas";
-            else if (shortName.includes("TERCIARIAS")) shortName = "Vías Terciarias (RVT)";
-            else if (shortName.includes("ESPACIO")) shortName = "Espacio Público";
-            else if (shortName.includes("CABLES")) shortName = "Cables Aéreos";
-            else if (shortName.includes("URBANA")) shortName = "Vía Urbana (RVU)";
+            if (shortName.includes("SECUNDARI") && shortName.includes("MANTEN")) shortName = "Vías Secundarias Mantenidas";
+            else if (shortName.includes("SECUNDARI") && shortName.includes("MEJOR")) shortName = "Vías Secundarias Mejoradas";
+            else if (shortName.includes("TERCIARI") && shortName.includes("MANTEN")) shortName = "Vías Terciarias Mantenidas";
+            else if (shortName.includes("TERCIARI") && shortName.includes("MEJOR")) shortName = "Vías Terciarias Mejoradas";
 
             const title = `${idx + 2}. ${shortName} (%)`;
             return {
@@ -2568,7 +2518,7 @@ async function generatePlanPDF() {
             };
         });
 
-        // Construir filas en pares (2 columnas) para los 7 indicadores
+        // Construir filas en pares (2 columnas) para los 4 indicadores
         const chartPairs = [];
         for (let i = 0; i < indProyCharts.length; i += 2) {
             const left = indProyCharts[i];
@@ -2603,7 +2553,7 @@ async function generatePlanPDF() {
                             stack: [
                                 { text: 'GOBERNACIÓN DE ANTIOQUIA', fontSize: 10, bold: true, color: '#1A6B3C', letterSpacing: 0.5 },
                                 { text: 'SECRETARÍA DE INFRAESTRUCTURA FÍSICA', fontSize: 7.5, bold: true, color: '#64748B' },
-                                { text: 'Dirección de Infraestructura y Apoyo Territorial (DIAT)', fontSize: 7, color: '#94A3B8' }
+                                { text: 'Dirección de Desarrollo Físico', fontSize: 7, color: '#94A3B8' }
                             ],
                             margin: [8, 0, 0, 0],
                             width: '*'
@@ -2896,10 +2846,10 @@ async function generatePlanPDF() {
                     margin: [0, 0, 0, 12]
                 },
                 // Sección de Proyecciones Detalladas por Indicador (7 Gráficos Vectoriales de Proyección)
-                { text: 'PROYECCIÓN DE AVANCE POR INDICADOR ESTRATÉGICO (7 INDICADORES)', fontSize: 8, bold: true, color: '#1A6B3C', letterSpacing: 0.5, margin: [0, 10, 0, 6], pageBreak: 'before' },
+                { text: 'PROYECCIÓN DE AVANCE POR INDICADOR ESTRATÉGICO (4 INDICADORES OFICIALES)', fontSize: 8, bold: true, color: '#1A6B3C', letterSpacing: 0.5, margin: [0, 10, 0, 6], pageBreak: 'before' },
                 ...chartPairs,
                 {
-                    text: 'Este reporte refleja la información oficial consolidada de convenios de infraestructura de la Dirección de Infraestructura y Apoyo Territorial (DIAT). Gobernación de Antioquia Firme.',
+                    text: 'Este reporte refleja la información oficial consolidada de convenios de infraestructura de la Dirección de Desarrollo Físico. Gobernación de Antioquia Firme.',
                     fontSize: 6.5,
                     color: '#94A3B8',
                     alignment: 'center',
@@ -3296,14 +3246,15 @@ async function generateResumenPDF() {
                 activeFilters.push(`${label}: ${vals.join(', ')}`);
             }
         };
-        checkFilter('filter-vigencia', 'Vigencia');
-        checkFilter('filter-supervisor', 'Supervisor');
-        checkFilter('filter-indicador', 'Indicador');
-        checkFilter('filter-clasificacion', 'Clasificación');
+        checkFilter('filter-tipo-contrato', 'Tipo de Contrato');
+        checkFilter('filter-fuente-financiacion', 'Fuente Financiación');
+        checkFilter('filter-contrato-num', 'N° Contrato');
         checkFilter('filter-municipio', 'Municipio');
         checkFilter('filter-subregion', 'Subregión');
         checkFilter('filter-estado', 'Estado');
-        checkFilter('filter-convenio-num', 'N° Convenio');
+        checkFilter('filter-clasificacion', 'Clasificación');
+        checkFilter('filter-vigencia', 'Vigencia');
+        checkFilter('filter-supervisor', 'Supervisor');
 
         const filtersText = activeFilters.length > 0 ? activeFilters.join(' | ') : 'NINGUNO (MOSTRANDO TODOS LOS CONVENIOS)';
 
@@ -3767,7 +3718,7 @@ async function generateResumenPDF() {
                             stack: [
                                 { text: 'GOBERNACIÓN DE ANTIOQUIA', fontSize: 10, bold: true, color: '#1A6B3C', letterSpacing: 0.5 },
                                 { text: 'SECRETARÍA DE INFRAESTRUCTURA FÍSICA', fontSize: 7.5, bold: true, color: '#64748B' },
-                                { text: 'Dirección de Infraestructura y Apoyo Territorial (DIAT)', fontSize: 7, color: '#94A3B8' }
+                                { text: 'Dirección de Desarrollo Físico', fontSize: 7, color: '#94A3B8' }
                             ],
                             margin: [8, 0, 0, 0],
                             width: '*'
@@ -3832,7 +3783,7 @@ async function generateResumenPDF() {
                 },
                 // Footer
                 {
-                    text: 'Este reporte refleja la información oficial consolidada de convenios de infraestructura de la Dirección de Infraestructura y Apoyo Territorial (DIAT). Gobernación de Antioquia Firme.',
+                    text: 'Este reporte refleja la información oficial consolidada de convenios de infraestructura de la Dirección de Desarrollo Físico. Gobernación de Antioquia Firme.',
                     fontSize: 6.5,
                     color: '#94A3B8',
                     alignment: 'center',
@@ -4219,7 +4170,7 @@ async function generateAlertsPDF() {
                         {
                             stack: [
                                 { text: 'GOBERNACIÓN DE ANTIOQUIA', fontSize: 11, bold: true, color: '#0B5640', letterSpacing: 0.5 },
-                                { text: 'SECRETARÍA DE INFRAESTRUCTURA FÍSICA — DIRECCIÓN DE INFRAESTRUCTURA Y APOYO TERRITORIAL (DIAT)', fontSize: 7.5, bold: true, color: '#475569' },
+                                { text: 'SECRETARÍA DE INFRAESTRUCTURA FÍSICA — DIRECCIÓN DE DESARROLLO FÍSICO', fontSize: 7.5, bold: true, color: '#475569' },
                                 { text: currentMeta.title, fontSize: 9.5, bold: true, color: currentMeta.themeColor, margin: [0, 3, 0, 0] },
                                 { text: currentMeta.subtitle, fontSize: 7, color: '#64748B', italics: true }
                             ],
@@ -4396,7 +4347,7 @@ async function generateAlertsPDF() {
                 },
                 // Nota Legal de Cierre
                 {
-                    text: 'Este informe es generado automáticamente por la Dirección de Infraestructura y Apoyo Territorial (DIAT) de la Secretaría de Infraestructura Física de Antioquia. Su propósito es servir de instrumento preventivo para la mitigación oportuna de contingencias legales, financieras y operativas en los convenios interadministrativos.',
+                    text: 'Este informe es generado automáticamente por la Dirección de Desarrollo Físico de la Secretaría de Infraestructura Física de Antioquia. Su propósito es servir de instrumento preventivo para la mitigación oportuna de contingencias legales, financieras y operativas en los convenios interadministrativos.',
                     fontSize: 6,
                     color: '#94A3B8',
                     alignment: 'center',
@@ -4526,9 +4477,15 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('btn-close-modal').addEventListener('click', closeModal);
 
         document.getElementById('btn-export-pdf').addEventListener('click', () => {
-            const currentConv = document.getElementById('modal-title').textContent;
-            const row = rawData.find(r => String(r['CONVENIO']) === currentConv);
-            if (row) generateProfessionalPDF(row);
+            const currentTitle = (document.getElementById('modal-title').textContent || '').replace('Contrato N°', '').trim();
+            const row = (window.rawData || rawData || []).find(r => String(r['N° CONTRATO'] || r['CONVENIO'] || '').trim() === currentTitle);
+            if (row) {
+                if (typeof window.generateProfessionalPDF === 'function') {
+                    window.generateProfessionalPDF(row);
+                } else if (typeof generateProfessionalPDF === 'function') {
+                    generateProfessionalPDF(row);
+                }
+            }
         });
 
         const btnExportPlanPdf = document.getElementById('btn-export-plan-pdf');
@@ -4628,19 +4585,9 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('btn-last').addEventListener('click', () => { currentPage = Math.ceil(filteredData.length / rowsPerPage) || 1; renderTable(); });
         document.getElementById('btn-export').addEventListener('click', exportToCSV);
 
-        ['filter-search', 'filter-municipio', 'filter-supervisor', 'filter-indicador', 'filter-vigencia', 'filter-convenio-num', 'filter-clasificacion', 'filter-subregion', 'filter-estado'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) {
-                el.addEventListener('change', () => {
-                    if (!window.isResettingFilters) applyFilters();
-                });
-                if (id === 'filter-search') {
-                    el.addEventListener('input', () => {
-                        if (!window.isResettingFilters) applyFilters();
-                    });
-                }
-            }
-        });
+        if (typeof window !== 'undefined' && typeof window.bindExecutiveFilterListeners === 'function') {
+            window.bindExecutiveFilterListeners();
+        }
 
         document.getElementById('btn-close-lightbox').addEventListener('click', closeLightbox);
         document.getElementById('btn-prev-img').addEventListener('click', () => navigateLightbox(-1));
@@ -4771,9 +4718,9 @@ async function refreshDashboardData() {
 
     // 4. Guardar los valores de todos los controles de filtro
     const filterIds = [
-        'filter-search', 'filter-vigencia', 'filter-supervisor',
-        'filter-indicador', 'filter-clasificacion', 'filter-municipio',
-        'filter-subregion', 'filter-estado', 'filter-convenio-num'
+        'filter-search', 'filter-tipo-contrato', 'filter-fuente-financiacion',
+        'filter-contrato-num', 'filter-municipio', 'filter-subregion',
+        'filter-estado', 'filter-clasificacion', 'filter-vigencia', 'filter-supervisor'
     ];
     const savedFilters = {};
     filterIds.forEach(id => {
@@ -4876,8 +4823,11 @@ async function refreshDashboardData() {
 }
 
 async function loadExcelFile() {
-    const sheetId = '13c4V84sj_T1ZQxoq_HLqNHxUUXINzvZJeKWVgK_H55Q';
-    const sheetUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx&gid=1676437891&t=${Date.now()}`;
+    if (typeof window.loadDDFExcelFile === 'function') {
+        return await window.loadDDFExcelFile();
+    }
+    const sheetId = '1Zz0bTpf2yplvEu7DQvg5CMM9Kb1PFpo-Sj9KjRESoWs';
+    const sheetUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx&t=${Date.now()}`;
     const localUrl = './data/convenios.xlsx';
 
     try {
@@ -5116,47 +5066,10 @@ function processExcelData(data) {
     }
 }
 
-function updateFilterOptions(currentSearch, currentVigencia, currentMunicipio, currentSupervisor, currentConvenioNum, currentClasificacion, currentIndicador, currentSubregion, currentEstado) {
-    const getValidOptions = (field, excludeField) => {
-        const validRows = rawData.filter(row => {
-            const rowSearch = Object.values(row).map(v => String(v || '').toLowerCase()).join(' ');
-            const matchSearch = !currentSearch || rowSearch.includes(currentSearch);
-            const matchVig = excludeField === 'VIGENCIA' ? true : (currentVigencia.length === 0 || currentVigencia.includes(String(row['VIGENCIA'] || '').trim()));
-            const matchMun = excludeField === 'MUNICIPIO' ? true : (currentMunicipio.length === 0 || currentMunicipio.includes(String(row['MUNICIPIO'] || '').trim()));
-            const matchSup = excludeField === 'SUPERVISOR' ? true : (currentSupervisor.length === 0 || currentSupervisor.includes(String(row['SUPERVISOR'] || '').trim()));
-            const matchConv = excludeField === 'CONVENIO' ? true : (currentConvenioNum.length === 0 || currentConvenioNum.includes(String(row['CONVENIO'] || '').trim()));
-            const clasifValue = String(row['CLASIFICACIÓN'] || row['CLASIFICACI"N'] || '').trim();
-            const matchClasif = excludeField === 'CLASIFICACIÓN' ? true : (currentClasificacion.length === 0 || currentClasificacion.includes(clasifValue));
-            const matchInd = excludeField === 'INDICADOR' ? true : (currentIndicador.length === 0 || currentIndicador.includes(String(row['INDICADOR'] || '').trim()));
-            const matchSub = excludeField === 'SUBREGION' ? true : (currentSubregion.length === 0 || currentSubregion.includes(String(row['SUBREGION'] || '').trim()));
-            const matchEst = excludeField === 'ESTADO CONVENIO' ? true : (currentEstado.length === 0 || currentEstado.includes(String(row['ESTADO CONVENIO'] || '').trim()));
-            return matchSearch && matchVig && matchMun && matchSup && matchConv && matchClasif && matchInd && matchSub && matchEst;
-        });
-        return [...new Set(validRows.map(i => {
-            if (field === 'CLASIFICACIÓN') return String(i['CLASIFICACIÓN'] || i['CLASIFICACI"N'] || '').trim();
-            return String(i[field] || '').trim();
-        }).filter(Boolean))].sort();
-    };
-    const updateSelect = (id, options, currentValues) => {
-        const select = document.getElementById(id);
-        if (!select) return;
-        const validValues = currentValues.filter(v => options.includes(v));
-        select.innerHTML = '<option value="">Todos</option>' + options.map(v => {
-            const isSel = validValues.includes(v) ? 'selected' : '';
-            return `<option value="${v}" ${isSel}>${v}</option>`;
-        }).join('');
-        Array.from(select.options).forEach(opt => {
-            opt.selected = validValues.includes(opt.value);
-        });
-    };
-    updateSelect('filter-vigencia', getValidOptions('VIGENCIA', 'VIGENCIA').reverse(), currentVigencia);
-    updateSelect('filter-municipio', getValidOptions('MUNICIPIO', 'MUNICIPIO'), currentMunicipio);
-    updateSelect('filter-supervisor', getValidOptions('SUPERVISOR', 'SUPERVISOR'), currentSupervisor);
-    updateSelect('filter-indicador', getValidOptions('INDICADOR', 'INDICADOR'), currentIndicador);
-    updateSelect('filter-convenio-num', getValidOptions('CONVENIO', 'CONVENIO'), currentConvenioNum);
-    updateSelect('filter-clasificacion', getValidOptions('CLASIFICACIÓN', 'CLASIFICACIÓN'), currentClasificacion);
-    updateSelect('filter-subregion', getValidOptions('SUBREGION', 'SUBREGION'), currentSubregion);
-    updateSelect('filter-estado', getValidOptions('ESTADO CONVENIO', 'ESTADO CONVENIO'), currentEstado);
+function updateFilterOptions() {
+    if (typeof window !== 'undefined' && typeof window.updateFilterOptions === 'function') {
+        return window.updateFilterOptions();
+    }
 }
 
 let summaryMap = null;
@@ -5282,7 +5195,7 @@ window.showSummaryCard = function (conv) {
     window.isResettingFilters = true;
 
     // 3. Resetear otros filtros para evitar colisiones
-    ['filter-vigencia', 'filter-supervisor', 'filter-indicador', 'filter-clasificacion', 'filter-municipio', 'filter-subregion', 'filter-estado'].forEach(id => {
+    ['filter-tipo-contrato', 'filter-fuente-financiacion', 'filter-vigencia', 'filter-supervisor', 'filter-clasificacion', 'filter-municipio', 'filter-subregion', 'filter-estado'].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             if (el.tagName === 'SELECT' && el.multiple) {
@@ -5294,10 +5207,10 @@ window.showSummaryCard = function (conv) {
         }
     });
 
-    // 4. Asegurar y seleccionar en filter-convenio-num
-    const convSelect = document.getElementById('filter-convenio-num');
+    // 4. Asegurar y seleccionar en filter-contrato-num
+    const convSelect = document.getElementById('filter-contrato-num') || document.getElementById('filter-convenio-num');
     if (convSelect) {
-        const allConvs = Array.from(new Set(rawData.map(r => String(r['CONVENIO'] || '').trim()).filter(Boolean))).sort();
+        const allConvs = Array.from(new Set(rawData.map(r => String(r['N° CONTRATO'] || r['CONVENIO'] || '').trim()).filter(Boolean))).sort();
         convSelect.innerHTML = '<option value="">Todos</option>' + allConvs.map(c => `<option value="${c}" ${c === cleanConv ? 'selected' : ''}>${c}</option>`).join('');
         Array.from(convSelect.options).forEach(o => {
             o.selected = (o.value.trim() === cleanConv);
@@ -5330,7 +5243,7 @@ window.showSummaryCard = function (conv) {
 
 window.hideSummaryCard = function () {
     window.isResettingFilters = true;
-    const convSelect = document.getElementById('filter-convenio-num');
+    const convSelect = document.getElementById('filter-contrato-num') || document.getElementById('filter-convenio-num');
     if (convSelect) {
         Array.from(convSelect.options).forEach(o => o.selected = false);
         if (convSelect.options[0]) convSelect.options[0].selected = true;
@@ -5346,183 +5259,106 @@ window.hideSummaryCard = function () {
     applyFilters();
 };
 
-function applyFilters() {
-    const search = (document.getElementById('filter-search')?.value || '').toLowerCase().trim();
-    const vigencia = getSelectValues('filter-vigencia');
-    const municipio = getSelectValues('filter-municipio');
-    const supervisor = getSelectValues('filter-supervisor');
-    const indicador = getSelectValues('filter-indicador');
-    const convenioNum = getSelectValues('filter-convenio-num');
-    const clasificacion = getSelectValues('filter-clasificacion');
-    const estado = getSelectValues('filter-estado');
-    const subregion = getSelectValues('filter-subregion');
-
-    const activeFiltersCount = [
-        search !== '',
-        vigencia.length > 0,
-        municipio.length > 0,
-        supervisor.length > 0,
-        indicador.length > 0,
-        convenioNum.length > 0,
-        clasificacion.length > 0,
-        estado.length > 0,
-        subregion.length > 0
-    ].filter(Boolean).length;
-
-    const badge = document.getElementById('active-filters-badge');
-    if (badge) {
-        if (activeFiltersCount > 0) {
-            badge.textContent = `${activeFiltersCount} activo${activeFiltersCount > 1 ? 's' : ''}`;
-            badge.classList.remove('hidden');
-        } else {
-            badge.classList.add('hidden');
-        }
-    }
-
-    const pill = document.getElementById('active-filters-pill');
-    if (pill) {
-        if (activeFiltersCount > 0) {
-            pill.textContent = activeFiltersCount;
-            pill.classList.remove('hidden');
-        } else {
-            pill.classList.add('hidden');
-        }
-    }
-
-    filteredData = rawData.filter(row => {
-        const rowValsStr = Object.values(row).map(v => String(v || '').toLowerCase()).join(' ');
-        const matchSearch = !search || rowValsStr.includes(search);
-        const matchVig = vigencia.length === 0 || vigencia.includes(String(row['VIGENCIA'] || '').trim());
-        const matchMun = municipio.length === 0 || municipio.some(m => isSameMuni(m, row['MUNICIPIO']));
-        const matchSup = supervisor.length === 0 || supervisor.includes(String(row['SUPERVISOR'] || '').trim());
-        const matchInd = indicador.length === 0 || indicador.includes(String(row['INDICADOR'] || '').trim());
-        const matchConv = convenioNum.length === 0 || convenioNum.includes(String(row['CONVENIO'] || '').trim());
-        const clasifValue = String(row['CLASIFICACIÓN'] || row['CLASIFICACI"N'] || '').trim();
-        const matchClasif = clasificacion.length === 0 || clasificacion.includes(clasifValue);
-        const matchEstado = estado.length === 0 || estado.includes(String(row['ESTADO CONVENIO'] || '').trim());
-        const matchSub = subregion.length === 0 || subregion.includes(String(row['SUBREGION'] || '').trim());
-        return matchSearch && matchVig && matchMun && matchSup && matchInd && matchConv && matchClasif && matchEstado && matchSub;
-    });
-
-    updateFilterOptions(search, vigencia, municipio, supervisor, convenioNum, clasificacion, indicador, subregion, estado);
-
+window.renderSummaryCardContent = function (selected) {
     const summaryCard = document.getElementById('summary-card-container');
-    const activeConv = convenioNum.length === 1 ? convenioNum[0] : '';
-
-    if (activeConv && filteredData.length > 0) {
-        const selected = filteredData[0];
-        const sysState = getSystemState(selected['ESTADO CONVENIO']);
-
-        // Badges y Títulos
-        const estBadge = document.getElementById('summary-estado-badge');
-        if (estBadge) {
-            estBadge.textContent = sysState.label;
-            estBadge.className = `px-2.5 py-0.5 rounded-full font-bold text-[10px] tracking-wide uppercase ${sysState.badgeClass}`;
-        }
-        const subBadge = document.getElementById('summary-subregion-badge');
-        if (subBadge) {
-            subBadge.textContent = selected['SUBREGION'] || 'ANTIOQUIA';
-        }
-        const titleEl = document.getElementById('summary-convenio-title');
-        if (titleEl) {
-            titleEl.textContent = `Convenio ${selected['CONVENIO'] || 'S/N'}`;
-        }
-
-        const muniTxt = document.getElementById('summary-municipio-txt');
-        if (muniTxt) {
-            const mSpan = muniTxt.querySelector('span');
-            const muniStr = selected['MUNICIPIO'] || 'N/A';
-            const ejecStr = String(selected['CONVENIANTE EJECUTOR'] || '').trim().toUpperCase();
-            if (ejecStr && ejecStr !== muniStr.trim().toUpperCase() && ejecStr !== 'N/A') {
-                if (mSpan) mSpan.textContent = `${muniStr} (Ejecutor: ${selected['CONVENIANTE EJECUTOR']})`;
-                else muniTxt.textContent = `${muniStr} (Ejecutor: ${selected['CONVENIANTE EJECUTOR']})`;
-            } else {
-                if (mSpan) mSpan.textContent = muniStr;
-                else muniTxt.textContent = muniStr;
-            }
-        }
-
-        const objetoEl = document.getElementById('summary-objeto');
-        if (objetoEl) {
-            objetoEl.textContent = selected['OBJETO'] || 'Sin descripción u objeto registrado.';
-            objetoEl.title = selected['OBJETO'] || '';
-        }
-
-        const invEl = document.getElementById('summary-inversion');
-        if (invEl) {
-            invEl.textContent = formatCurrency(selected['VALOR TOTAL'] || selected['APORTE DEPARTAMENTO'] || 0);
-        }
-
-        const btnFicha = document.getElementById('summary-btn-detalle');
-        if (btnFicha) {
-            btnFicha.setAttribute('onclick', `openModal(${JSON.stringify(selected).replace(/'/g, "&#39;")})`);
-        }
-
-        // Tipo / Indicador
-        const tipoTxt = document.getElementById('summary-tipo-txt');
-        if (tipoTxt) {
-            tipoTxt.textContent = selected['INDICADOR'] || selected['CLASIFICACIÓN'] || 'Obra Vial';
-        }
-
-        const alcM = getRowLongitudContratada(selected);
-        const alcM2 = getRowAreaContratada(selected);
-        const ejM = getRowLongitudEjecutada(selected);
-        const ejM2 = getRowAreaEjecutada(selected);
-
-        const lblAlc = document.getElementById('lbl-alcance');
-        const valAlc = document.getElementById('summary-alcance');
-        const unitAlc = document.getElementById('unit-alcance');
-        const lblEje = document.getElementById('lbl-ejecutado');
-        const valEje = document.getElementById('summary-ejecutado');
-        const unitEje = document.getElementById('unit-ejecutado');
-
-        if (alcM2 > 0 && alcM === 0) {
-            if (lblAlc) lblAlc.textContent = "Área Contratada";
-            if (valAlc) valAlc.textContent = formatNumber(alcM2);
-            if (unitAlc) unitAlc.textContent = "m²";
-            if (lblEje) lblEje.textContent = "Área Ejecutada";
-            if (valEje) valEje.textContent = formatNumber(ejM2);
-            if (unitEje) unitEje.textContent = "m²";
-        } else {
-            if (lblAlc) lblAlc.textContent = "Longitud Contratada";
-            if (valAlc) valAlc.textContent = (alcM / 1000).toFixed(2);
-            if (unitAlc) unitAlc.textContent = "km";
-            if (lblEje) lblEje.textContent = "Longitud Ejecutada";
-            if (valEje) valEje.textContent = (ejM / 1000).toFixed(2);
-            if (unitEje) unitEje.textContent = "km";
-        }
-
-        if (summaryCard) summaryCard.classList.remove('hidden');
-
-        // Render mini mapa del convenio
-        renderSummaryMiniMap(selected);
-
-        // Render Timeline legal si aplica
-        renderTimeline(selected);
-    } else {
+    const tlCont = document.getElementById('timeline-container');
+    if (!selected) {
         if (summaryCard) summaryCard.classList.add('hidden');
-        const tlCont = document.getElementById('timeline-container');
         if (tlCont) tlCont.classList.add('hidden');
+        return;
     }
-    currentPage = 1;
-    updateDashboard();
+
+    const sysState = getSystemState(selected['ESTADO CONVENIO'] || selected['ESTADO'] || '');
+
+    // Badges y Títulos
+    const estBadge = document.getElementById('summary-estado-badge');
+    if (estBadge) {
+        estBadge.textContent = sysState.label;
+        estBadge.className = `px-2.5 py-0.5 rounded-full font-bold text-[10px] tracking-wide uppercase ${sysState.badgeClass}`;
+    }
+    const subBadge = document.getElementById('summary-subregion-badge');
+    if (subBadge) {
+        subBadge.textContent = selected['SUBREGION'] || selected['SUBREGIÓN'] || 'ANTIOQUIA';
+    }
+    const titleEl = document.getElementById('summary-convenio-title');
+    if (titleEl) {
+        titleEl.textContent = `Contrato ${selected['N° CONTRATO'] || selected['CONVENIO'] || 'S/N'}`;
+    }
+
+    const muniTxt = document.getElementById('summary-municipio-txt');
+    if (muniTxt) {
+        const mSpan = muniTxt.querySelector('span');
+        const muniStr = selected['MUNICIPIO'] || 'N/A';
+        const ejecStr = String(selected['CONTRATISTA'] || selected['CONVENIANTE EJECUTOR'] || '').trim().toUpperCase();
+        if (ejecStr && ejecStr !== muniStr.trim().toUpperCase() && ejecStr !== 'N/A') {
+            if (mSpan) mSpan.textContent = `${muniStr} (Contratista: ${ejecStr})`;
+            else muniTxt.textContent = `${muniStr} (Contratista: ${ejecStr})`;
+        } else {
+            if (mSpan) mSpan.textContent = muniStr;
+            else muniTxt.textContent = muniStr;
+        }
+    }
+
+    const objetoEl = document.getElementById('summary-objeto');
+    if (objetoEl) {
+        objetoEl.textContent = selected['OBJETO'] || 'Sin descripción u objeto registrado.';
+        objetoEl.title = selected['OBJETO'] || '';
+    }
+
+    const invEl = document.getElementById('summary-inversion');
+    if (invEl) {
+        invEl.textContent = formatCurrency(parseNum(selected['VALOR TOTAL ']) || parseNum(selected['VALOR TOTAL']) || parseNum(selected['APORTE DEPARTAMENTO']) || 0);
+    }
+
+    const btnFicha = document.getElementById('summary-btn-detalle');
+    if (btnFicha) {
+        btnFicha.setAttribute('onclick', `openModal(${JSON.stringify(selected).replace(/'/g, "&#39;")})`);
+    }
+
+    // Tipo / Indicador
+    const tipoTxt = document.getElementById('summary-tipo-txt');
+    if (tipoTxt) {
+        tipoTxt.textContent = selected['TIPO DE CONTRATO'] || selected['INDICADOR'] || selected['CLASIFICACIÓN'] || 'Contrato de Obra';
+    }
+
+    const alcM = getRowLongitudContratada(selected);
+    const alcM2 = getRowAreaContratada(selected);
+    const ejM = getRowLongitudEjecutada(selected);
+    const ejM2 = getRowAreaEjecutada(selected);
+
+    const lblAlc = document.getElementById('lbl-alcance');
+    const valAlc = document.getElementById('summary-alcance');
+    const unitAlc = document.getElementById('unit-alcance');
+    const lblEje = document.getElementById('lbl-ejecutado');
+    const valEje = document.getElementById('summary-ejecutado');
+    const unitEje = document.getElementById('unit-ejecutado');
+
+    if (lblAlc) lblAlc.textContent = "Longitud Contratada";
+    if (valAlc) valAlc.textContent = (alcM / 1000).toFixed(2);
+    if (unitAlc) unitAlc.textContent = "km";
+    if (lblEje) lblEje.textContent = "Longitud Ejecutada";
+    if (valEje) valEje.textContent = (ejM / 1000).toFixed(2);
+    if (unitEje) unitEje.textContent = "km";
+
+    if (summaryCard) summaryCard.classList.remove('hidden');
+
+    // Render mini mapa del convenio
+    renderSummaryMiniMap(selected);
+
+    // Render Timeline legal si aplica
+    renderTimeline(selected);
+};
+
+function applyFilters() {
+    if (typeof window !== 'undefined' && typeof window.applyFilters === 'function') {
+        return window.applyFilters();
+    }
 }
 
 function resetFilters() {
-    window.isResettingFilters = true;
-    ['filter-search', 'filter-vigencia', 'filter-supervisor', 'filter-indicador', 'filter-municipio', 'filter-convenio-num', 'filter-clasificacion', 'filter-subregion', 'filter-estado'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) {
-            if (el.tagName === 'SELECT' && el.multiple) {
-                Array.from(el.options).forEach(o => o.selected = false);
-            } else {
-                el.value = '';
-            }
-            el.dispatchEvent(new Event('change'));
-        }
-    });
-    window.isResettingFilters = false;
-    applyFilters();
+    if (typeof window !== 'undefined' && typeof window.resetFilters === 'function') {
+        return window.resetFilters();
+    }
 }
 
 function updateDashboard() {
@@ -5726,13 +5562,29 @@ function updateKPIs() {
     let totLonCon = 0, totLonEje = 0, totAreCon = 0, totAreEje = 0;
     let totLonCuat = 0, totLonConCuat = 0;
 
+    // Sincronizar siempre con window.filteredData
+    if (typeof window !== 'undefined' && Array.isArray(window.filteredData)) {
+        filteredData = window.filteredData;
+    }
+
     filteredData.forEach(r => {
-        const est = String(r['ESTADO CONVENIO'] || '').toLowerCase();
-        if (est.includes('ejecuci')) activos++;  // tolera ejecucin / ejecucion
+        const est = String(r['ESTADO CONVENIO'] || r['ESTADO'] || '').toLowerCase();
+        if (est.includes('ejecuci')) activos++;  // tolera ejecucion / ejecucion
         if (est.includes('por liquidar')) porLiquidar++;
-        sumInv += (r['APORTE DEPARTAMENTO'] || 0) + (r['ADICION DEPARTAMENTO'] || 0);
-        sumDes += r['VALOR TOTAL DESEMBOLSADO'] || 0;
-        sumAut += r['VALOR TOTAL AUTORIZADO'] || 0;
+
+        // Flujo Financiero — Cálculo riguroso adaptado a la base oficial de Google Sheets (CONSOLIDADO)
+        const vTotal = parseNum(r['VALOR TOTAL ']) || parseNum(r['VALOR TOTAL']) || parseNum(r['VALOR TOTAL CON ADICIONES']) || 
+                       ((parseNum(r['VALOR INICIAL']) || 0) + (parseNum(r['VALOR TOTAL ADICIONES']) || 0));
+        const vPagado = parseNum(r['VALOR TOTAL PAGADO']) || parseNum(r['VALOR TOTAL DESEMBOLSADO']) || 
+                        ((parseNum(r['VALOR ACTAS OTRAS VIGENCIAS']) || 0) + (parseNum(r['VALOR ACTAS 2024']) || 0) + (parseNum(r['VALOR ACTAS 2025']) || 0));
+        let vDif = parseNum(r['DIFERENCIA']);
+        if (vDif === 0 && vTotal > 0) {
+            vDif = Math.max(0, vTotal - vPagado);
+        }
+
+        sumInv += vTotal;
+        sumDes += vPagado;
+        sumAut += vDif;
 
         const apMunBase = parseNum(r['APORTE MUNICIPIO']) || 0;
         const apMunAdic = parseNum(r['ADICION MUNICIPIO']) || parseNum(r['ADICIONES RECURSOS MUNICIPIO']) || 0;
@@ -5820,21 +5672,48 @@ function updateKPIs() {
     };
     renderFlujoFinancieroMetrics(cachedFlujoMetrics);
 
-    // Physical Execution Totals (New Graphic Scheme)
+    // =========================================================================
+    // Ejecución Física — Valores Globales y Controles Visuales (Google Sheets)
+    // =========================================================================
+    const kmCon = totLonCon / 1000;
+    const kmEje = totLonEje / 1000;
+    const pctFisico = kmCon > 0 ? (kmEje / kmCon) * 100 : 0;
+    const restKm = Math.max(0, kmCon - kmEje);
 
-    // Update Longitud
+    // Actualizar Longitud Contratada y Ejecutada
     const elLonEje = document.getElementById('tot-lon-eje-text');
-    if (elLonEje) elLonEje.textContent = (totLonEje / 1000).toFixed(2) + ' km';
+    if (elLonEje) elLonEje.textContent = kmEje.toFixed(2) + ' km';
 
     const elLonCon = document.getElementById('tot-lon-con-text');
-    if (elLonCon) elLonCon.textContent = (totLonCon / 1000).toFixed(2) + ' km';
+    if (elLonCon) elLonCon.textContent = kmCon.toFixed(2) + ' km';
 
-    // Update Área
-    const elAreEje = document.getElementById('tot-are-eje-text');
-    if (elAreEje) elAreEje.textContent = formatNumber(totAreEje) + ' m²';
+    // Barra unificada
+    const barUnified = document.getElementById('unified-bar-fill');
+    if (barUnified) barUnified.style.width = Math.min(100, Math.max(0, pctFisico)).toFixed(1) + '%';
 
-    const elAreCon = document.getElementById('tot-are-con-text');
-    if (elAreCon) elAreCon.textContent = formatNumber(totAreCon);
+    // Caja 1: Avance Físico Global
+    const pctVal = document.getElementById('progress-percentage-val');
+    if (pctVal) pctVal.textContent = pctFisico.toFixed(1) + '%';
+
+    const progressBarFill = document.getElementById('progress-bar-fill');
+    if (progressBarFill) progressBarFill.style.width = Math.min(100, Math.max(0, pctFisico)).toFixed(1) + '%';
+
+    const remainingText = document.getElementById('progress-remaining-text');
+    if (remainingText) remainingText.textContent = `Falta: ${restKm.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+
+    const totalText = document.getElementById('progress-total-text');
+    if (totalText) totalText.textContent = `Contratado: ${kmCon.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+
+    // Círculo Radial de Progreso
+    const radialCircle = document.getElementById('radial-progress-circle');
+    const radialText = document.getElementById('radial-progress-text');
+    if (radialCircle && radialText) {
+        const circumference = 106.8;
+        const offset = circumference - (circumference * Math.min(100, pctFisico)) / 100;
+        radialCircle.style.strokeDashoffset = Math.max(0, Math.min(circumference, offset));
+        radialText.textContent = `${Math.round(pctFisico)}%`;
+    }
+
 
     // Update Longitud Cuatrenio (2024-2027)
     const elLonCuat = document.getElementById('tot-lon-cuat-text');
@@ -5859,7 +5738,11 @@ function updateKPIs() {
         refreshSyntheticMapData();
     }
 }
+window.updateKPIs = updateKPIs;
 function renderTable() {
+    if (typeof window !== 'undefined' && Array.isArray(window.filteredData)) {
+        filteredData = window.filteredData;
+    }
     const tbody = document.getElementById('table-body');
     tbody.innerHTML = '';
     const start = (currentPage - 1) * rowsPerPage;
@@ -5965,7 +5848,7 @@ function renderTable() {
         tbody.appendChild(tr);
     });
 
-    document.getElementById('table-info').textContent = `Mostrando convenios ${start + 1} - ${Math.min(start + rowsPerPage, filteredData.length)} de ${filteredData.length}`;
+    document.getElementById('table-info').textContent = `Mostrando contratos ${start + 1} - ${Math.min(start + rowsPerPage, filteredData.length)} de ${filteredData.length}`;
 
     const maxPage = Math.ceil(filteredData.length / rowsPerPage) || 1;
     document.getElementById('btn-first').disabled = currentPage === 1;
@@ -5973,6 +5856,7 @@ function renderTable() {
     document.getElementById('btn-next').disabled = currentPage >= maxPage;
     document.getElementById('btn-last').disabled = currentPage >= maxPage;
 }
+window.renderTable = renderTable;
 
 function parseCOPDate(dateStr) {
     if (!dateStr || typeof dateStr !== 'string') return null;
@@ -6295,7 +6179,7 @@ function renderAlerts() {
 
 window.activeFisicoMetric = 'longitud';
 window.toggleFisicoMetric = function (metric) {
-    window.activeFisicoMetric = metric;
+    window.activeFisicoMetric = 'longitud';
     updateCharts();
 };
 
@@ -6403,27 +6287,29 @@ function updateTerritorialCharts() {
 
     // ── Filtros Activos ───────────────────────────────────────────────────────
     const search = (document.getElementById('filter-search')?.value || '').toLowerCase().trim();
+    const tipoContrato = getSelectValues('filter-tipo-contrato');
+    const fuenteFinanciacion = getSelectValues('filter-fuente-financiacion');
+    const contratoNum = getSelectValues('filter-contrato-num');
+    const activeMunicipios = getSelectValues('filter-municipio');
+    const activeSubregions = getSelectValues('filter-subregion');
+    const estado = getSelectValues('filter-estado');
+    const clasificacion = getSelectValues('filter-clasificacion');
     const vigencia = getSelectValues('filter-vigencia');
     const supervisor = getSelectValues('filter-supervisor');
-    const indicador = getSelectValues('filter-indicador');
-    const convenioNum = getSelectValues('filter-convenio-num');
-    const clasificacion = getSelectValues('filter-clasificacion');
-    const estado = getSelectValues('filter-estado');
-    const activeSubregions = getSelectValues('filter-subregion');
-    const activeMunicipios = getSelectValues('filter-municipio');
 
     // Filas base para subregiones (respetan todos los filtros excepto subregión y municipio para mantener el contexto global comparativo)
-    const subregionBaseRows = rawData.filter(row => {
+    const baseList = (typeof window !== 'undefined' && Array.isArray(window.rawData) && window.rawData.length > 0) ? window.rawData : rawData;
+    const subregionBaseRows = baseList.filter(row => {
         const rowValsStr = Object.values(row).map(v => String(v || '').toLowerCase()).join(' ');
         const matchSearch = !search || rowValsStr.includes(search);
-        const matchVig = vigencia.length === 0 || vigencia.includes(String(row['VIGENCIA'] || '').trim());
-        const matchSup = supervisor.length === 0 || supervisor.includes(String(row['SUPERVISOR'] || '').trim());
-        const matchInd = indicador.length === 0 || indicador.includes(String(row['INDICADOR'] || '').trim());
-        const matchConv = convenioNum.length === 0 || convenioNum.includes(String(row['CONVENIO'] || '').trim());
-        const clasifValue = String(row['CLASIFICACIÓN'] || row['CLASIFICACI"N'] || '').trim();
-        const matchClasif = clasificacion.length === 0 || clasificacion.includes(clasifValue);
-        const matchEstado = estado.length === 0 || estado.includes(String(row['ESTADO CONVENIO'] || '').trim());
-        return matchSearch && matchVig && matchSup && matchInd && matchConv && matchClasif && matchEstado;
+        const matchTipo = tipoContrato.length === 0 || tipoContrato.some(t => String(row['TIPO DE CONTRATO'] || '').trim().toUpperCase() === t.toUpperCase());
+        const matchFuente = fuenteFinanciacion.length === 0 || fuenteFinanciacion.some(f => String(row['FUENTE DE FINANCIACIÓN'] || '').toUpperCase().includes(f.toUpperCase()));
+        const matchContrato = contratoNum.length === 0 || contratoNum.some(c => String(row['N° CONTRATO'] || row['CONVENIO'] || row['NUMERO_CONTRATO'] || '').trim() === c.trim());
+        const matchClas = clasificacion.length === 0 || clasificacion.some(c => String(row['CLASIFICACIÓN'] || row['CLASIFICACION'] || '').trim().toUpperCase() === c.toUpperCase());
+        const matchEstado = estado.length === 0 || estado.some(e => String(row['ESTADO'] || row['ESTADO CONVENIO'] || '').trim().toUpperCase() === e.toUpperCase());
+        const matchVig = vigencia.length === 0 || vigencia.some(v => String(row['VIGENCIA'] || '').trim() === v.trim());
+        const matchSup = supervisor.length === 0 || supervisor.some(s => String(row['SUPERVISOR'] || '').trim().toUpperCase() === s.toUpperCase());
+        return matchSearch && matchTipo && matchFuente && matchContrato && matchClas && matchEstado && matchVig && matchSup;
     });
 
     // Filas base para municipios (si hay subregión activa, limitan a la subregión activa; si no, usan subregionBaseRows)
@@ -7023,22 +6909,14 @@ function updateCharts() {
         let tCon = 0, tEje = 0;
         let unit = ' km';
 
-        if (window.activeFisicoMetric === 'longitud') {
-            filteredData.forEach(r => {
-                tCon += getRowLongitudContratada(r);
-                tEje += getRowLongitudEjecutada(r);
-            });
-            // Convertir a kilómetros para visualización en la barra prominente
-            tCon = tCon / 1000;
-            tEje = tEje / 1000;
-            unit = ' km';
-        } else {
-            filteredData.forEach(r => {
-                tCon += getRowAreaContratada(r);
-                tEje += getRowAreaEjecutada(r);
-            });
-            unit = ' m²';
-        }
+        filteredData.forEach(r => {
+            tCon += getRowLongitudContratada(r);
+            tEje += getRowLongitudEjecutada(r);
+        });
+        // Convertir a kilómetros para visualización en la barra prominente (Dirección de Desarrollo Físico)
+        tCon = tCon / 1000;
+        tEje = tEje / 1000;
+        unit = ' km';
 
         const pct = tCon > 0 ? (tEje / tCon) * 100 : 0;
         const rest = Math.max(0, tCon - tEje);
@@ -7130,6 +7008,7 @@ function updateCharts() {
         }
     }
 }
+window.updateCharts = updateCharts;
 
 // ------ MAPA HÍBRIDO CON TOOLTIPS Y EXTRACCI�"N DE COORDENADAS ------
 async function renderMap(row, mapId, overlayId, msgId, inst, cb) {
@@ -7462,6 +7341,9 @@ function getConvenioPhotosData(convenioId) {
 
 // ------ L�"GICA MODAL DETALLE ------
 function openModal(row) {
+    if (typeof window.openDDFModal === 'function') {
+        return window.openDDFModal(row);
+    }
     const sysState = getSystemState(row['ESTADO CONVENIO']);
 
     // Configurar estado visual del modal
@@ -7489,31 +7371,22 @@ function openModal(row) {
 
     document.getElementById('mod-via').textContent = row['VIA_PRIORIZADA'];
     const modAlcM = getRowLongitudContratada(row);
-    const modAlcM2 = getRowAreaContratada(row);
     const modEjM = getRowLongitudEjecutadaCuatrenio(row);
-    const modEjM2 = getRowAreaEjecutadaCuatrenio(row);
-    document.getElementById('mod-alcance').textContent = `${formatNumber(modAlcM)} m / ${formatNumber(modAlcM2)} m²`;
+    const elAlc = document.getElementById('mod-alcance');
+    if (elAlc) elAlc.textContent = modAlcM > 0 ? `${(modAlcM / 1000).toFixed(2)} km (${formatNumber(modAlcM)} m)` : 'Por definir';
 
     let annualPills = [];
     ['2024', '2025', '2026', '2027'].forEach(y => {
         const ly = parseNum(row['LONGITUD EJECUTADA ' + y]) || 0;
-        const ay = parseNum(row['AREA EJECUTADA ' + y]) || 0;
-        if (ly > 0 || ay > 0) {
-            let parts = [];
-            if (ly > 0) parts.push(`${formatNumber(Math.round(ly))}m`);
-            if (ay > 0) parts.push(`${formatNumber(Math.round(ay))}m²`);
-            annualPills.push(`'${y.slice(2)}: ${parts.join(' / ')}`);
+        if (ly > 0) {
+            annualPills.push(`'${y.slice(2)}: ${(ly / 1000).toFixed(2)}km (${formatNumber(Math.round(ly))}m)`);
         }
     });
 
-    const elEjecutadoAreas = document.getElementById('mod-ejecutado-areas');
-    if (elEjecutadoAreas) {
-        let baseText = `${formatNumber(modEjM)} m / ${formatNumber(modEjM2)} m²`;
-        if (annualPills.length > 0) {
-            elEjecutadoAreas.innerHTML = `<div>${baseText}</div><div style="font-size:10px;color:#78350F;font-weight:600;margin-top:2px;" title="Desglose de ejecución por año">${annualPills.join(' · ')}</div>`;
-        } else {
-            elEjecutadoAreas.textContent = baseText;
-        }
+    const elEjecutado = document.getElementById('mod-ejecutado');
+    if (elEjecutado) {
+        let baseText = modEjM > 0 ? `${(modEjM / 1000).toFixed(2)} km (${formatNumber(modEjM)} m)` : '0.00 km';
+        elEjecutado.textContent = baseText;
     }
 
     document.getElementById('mod-valor-total').textContent = formatCurrency(row['VALOR TOTAL']);
@@ -9472,45 +9345,17 @@ window.setMapMetric = function (val) {
 // ====== PESTAÑA 3: PLAN DE DESARROLLO ======
 
 
-// Indicadores estratégicos del Plan de Desarrollo 2024-2027 con metas oficiales
+// Indicadores estratégicos del Plan de Desarrollo 2024-2027 con metas oficiales (Solo los 2 activos)
 const indicadoresEstrategicos = {
-    "AEROPUERTOS O AERÓDROMOS MEJORADOS Y EN OPERACIÓN": {
-        metas: { todos: 15, "2024": 0, "2025": 2, "2026": 8, "2027": 5 },
-        unit: "und",
-        tipo: "und"
-    },
-    "MUELLES O EMBARCADEROS MEJORADOS": {
-        metas: { todos: 4, "2024": 0, "2025": 2, "2026": 0, "2027": 2 },
-        unit: "und",
-        tipo: "und"
-    },
-    "EQUIPAMIENTOS CONSTRUIDOS": {
-        metas: { todos: 5, "2024": 4, "2025": 0, "2026": 1, "2027": 0 },
-        unit: "und",
-        tipo: "und"
-    },
-    "VÍAS TERCIARIAS MANTENIDAS": {
-        metas: { todos: 10000, "2024": 1000, "2025": 3000, "2026": 3000, "2027": 3000 },
+    "VÍAS SECUNDARIAS MANTENIDAS": {
+        label: "Vías Secundarias Mantenidas",
+        metas: { todos: 5000, "2024": 5000, "2025": 5000, "2026": 5000, "2027": 5000 },
         unit: "km",
         tipo: "km"
     },
-    "VÍAS TERCIARIAS MEJORADAS. (RVT)": {
-        metas: { todos: 500, "2024": 50, "2025": 150, "2026": 100, "2027": 200 },
-        unit: "km",
-        tipo: "km"
-    },
-    "ESPACIO PUBLICO": {
-        metas: { todos: 100000, "2024": 10000, "2025": 25000, "2026": 30000, "2027": 35000 },
-        unit: "m²",
-        tipo: "m2"
-    },
-    "CABLES AÉREOS SOSTENIBLES CONSTRUIDOS Y OPERANDO": {
-        metas: { todos: 3, "2024": 0, "2025": 3, "2026": 3, "2027": 3 },
-        unit: "und",
-        tipo: "und"
-    },
-    "VÍA URBANA MEJORADA. (RVU)": {
-        metas: { todos: 30, "2024": 5, "2025": 10, "2026": 5, "2027": 10 },
+    "VÍAS SECUNDARIAS MEJORADAS": {
+        label: "Vías Secundarias Mejoradas",
+        metas: { todos: 1040, "2024": 140, "2025": 250, "2026": 300, "2027": 350 },
         unit: "km",
         tipo: "km"
     }
@@ -9529,24 +9374,23 @@ function normText(s) {
 function normalizarIndicador(ind) {
     if (!ind) return "";
     const i = normText(ind);
-    // Aeropuertos / Aeródromos
-    if (i.includes("AEROPUERTO") || i.includes("AERODROMO") || i.includes("AERODROMO")) return "AEROPUERTOS O AERÓDROMOS MEJORADOS Y EN OPERACIÓN";
-    // Muelles / Embarcaderos
-    if (i.includes("MUELLE") || i.includes("EMBARCADERO")) return "MUELLES O EMBARCADEROS MEJORADOS";
-    // Equipamientos
-    if (i.includes("EQUIPAMIENT") || i.includes("EQUIP")) return "EQUIPAMIENTOS CONSTRUIDOS";
-    // Vías Terciarias Mantenidas vs Mejoradas (RVT)
-    if ((i.includes("TERCIARI") || i.includes("TERCIAR") || i.includes("RVT")) && (i.includes("MANTEN") || i.includes("MANT"))) return "VÍAS TERCIARIAS MANTENIDAS";
-    if (i.includes("MANTENIMIENTO") && (i.includes("VIAL") || i.includes("VIA") || i.includes("TERCIAR"))) return "VÍAS TERCIARIAS MANTENIDAS";
-    if (i.includes("TERCIARIA") || i.includes("TERCIARI") || i.includes("TERCIAR") || i.includes("RVT")) return "VÍAS TERCIARIAS MEJORADAS. (RVT)";
-    // Espacio Público
-    if (i.includes("ESPACIO") && i.includes("PUBLI")) return "ESPACIO PUBLICO";
-    if (i.includes("ESPACIO PUBLICO")) return "ESPACIO PUBLICO";
-    // Cables aéreos
-    if (i.includes("CABLE")) return "CABLES AÉREOS SOSTENIBLES CONSTRUIDOS Y OPERANDO";
-    // Vía Urbana (RVU)
-    if (i.includes("URBANA") || i.includes("RVU")) return "VÍA URBANA MEJORADA. (RVU)";
-    return ""; // No mapeado
+    if ((i.includes("SECUNDARI") || i.includes("SECUNDAR")) && (i.includes("MANTEN") || i.includes("MANT"))) {
+        return "VÍAS SECUNDARIAS MANTENIDAS";
+    }
+    if ((i.includes("SECUNDARI") || i.includes("SECUNDAR")) && (i.includes("MEJOR") || i.includes("PAVIM"))) {
+        return "VÍAS SECUNDARIAS MEJORADAS";
+    }
+    if ((i.includes("TERCIARI") || i.includes("TERCIAR")) && (i.includes("MANTEN") || i.includes("MANT"))) {
+        return "VÍAS TERCIARIAS MANTENIDAS";
+    }
+    if ((i.includes("TERCIARI") || i.includes("TERCIAR") || i.includes("RVT")) && (i.includes("MEJOR") || i.includes("PAVIM"))) {
+        return "VÍAS TERCIARIAS MEJORADAS";
+    }
+    if (i.includes("MANTENIDA (S)") || i.includes("MANTENIMIENTO SECUNDARI")) return "VÍAS SECUNDARIAS MANTENIDAS";
+    if (i.includes("MEJORADA (S)") || i.includes("MEJORAMIENTO SECUNDARI")) return "VÍAS SECUNDARIAS MEJORADAS";
+    if (i.includes("MANTENIDA (T)") || i.includes("MANTENIMIENTO TERCIARI")) return "VÍAS TERCIARIAS MANTENIDAS";
+    if (i.includes("MEJORADA (T)") || i.includes("MEJORAMIENTO TERCIARI")) return "VÍAS TERCIARIAS MEJORADAS";
+    return "";
 }
 
 window.setPlanMetric = function (val) {
@@ -9604,6 +9448,9 @@ window.setPlanYearFilter = function (val) {
 };
 
 function renderPlanTab() {
+    if (typeof window !== 'undefined' && typeof window.renderPlanTab === 'function') {
+        return window.renderPlanTab();
+    }
     let cumplidas = 0, proceso = 0, riesgo = 0;
     let inversionTotal = 0;
     let munis = new Set();
@@ -11165,7 +11012,7 @@ window.exportIndicadorReportPDF = async function () {
                             margin: [10, 0, 0, 0],
                             stack: [
                                 { text: 'GOBERNACIÓN DE ANTIOQUIA • SECRETARÍA DE INFRAESTRUCTURA FÍSICA', fontSize: 9.5, bold: true, color: '#0B5640' },
-                                { text: 'DIRECCIÓN DE INFRAESTRUCTURA Y APOYO TERRITORIAL (DIAT)', fontSize: 8, color: '#475569', margin: [0, 1, 0, 0] },
+                                { text: 'DIRECCIÓN DE DESARROLLO FÍSICO', fontSize: 8, color: '#475569', margin: [0, 1, 0, 0] },
                                 { text: 'INFORME DE CUMPLIMIENTO DE METAS POR INDICADOR', fontSize: 13, bold: true, color: '#0F172A', margin: [0, 4, 0, 0] }
                             ]
                         },
@@ -15484,14 +15331,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Inicializar dropdowns con buscador personalizados
-    initSearchableDropdown('filter-vigencia', 'Seleccionar Vigencia...');
-    initSearchableDropdown('filter-supervisor', 'Seleccionar Supervisor...');
-    initSearchableDropdown('filter-indicador', 'Seleccionar Indicador...');
-    initSearchableDropdown('filter-clasificacion', 'Seleccionar Clasificación...');
+    initSearchableDropdown('filter-tipo-contrato', 'Seleccionar Tipo...');
+    initSearchableDropdown('filter-fuente-financiacion', 'Seleccionar Fuente...');
+    initSearchableDropdown('filter-contrato-num', 'Seleccionar N° Contrato...');
     initSearchableDropdown('filter-municipio', 'Seleccionar Municipio...');
     initSearchableDropdown('filter-subregion', 'Seleccionar Subregión...');
     initSearchableDropdown('filter-estado', 'Seleccionar Estado...');
-    initSearchableDropdown('filter-convenio-num', 'Seleccionar N° Convenio...');
+    initSearchableDropdown('filter-clasificacion', 'Seleccionar Clasificación...');
+    initSearchableDropdown('filter-vigencia', 'Seleccionar Vigencia...');
+    initSearchableDropdown('filter-supervisor', 'Seleccionar Supervisor...');
 
     initSearchableDropdown('map-filter-vigencia', 'Seleccionar Vigencia...');
     initSearchableDropdown('map-filter-supervisor', 'Seleccionar Supervisor...');
@@ -15508,9 +15356,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Contador de filtros activos
     const mainFilters = [
-        'filter-vigencia', 'filter-supervisor', 'filter-indicador',
-        'filter-clasificacion', 'filter-municipio', 'filter-subregion',
-        'filter-estado', 'filter-convenio-num'
+        'filter-tipo-contrato', 'filter-fuente-financiacion', 'filter-contrato-num',
+        'filter-municipio', 'filter-subregion', 'filter-estado',
+        'filter-clasificacion', 'filter-vigencia', 'filter-supervisor'
     ];
 
     const mapFilters = [
