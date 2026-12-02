@@ -1987,6 +1987,75 @@
      PESTAÑA 3: MANTENIMIENTOS SUBREGIONALES
      ================================================================ -->
                         <div id="tab-mantenimientos" class="tab-content hidden space-y-6">
+                            <!-- ============================================================
+                                 VISOR DE INTERVENCIONES VIALES (Mandato 4600017794 de 2024)
+                                 Se publica aparte (Cloudflare) y se actualiza solo con cada informe
+                                 de mandato y reporte semanal: este bloque no hay que tocarlo.
+                                 ============================================================ -->
+                            <div id="visor-mant" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                                <div class="px-5 py-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 border-b border-slate-100"
+                                    style="background: linear-gradient(135deg, #FFFFFF 0%, #F0FDF4 100%);">
+                                    <div class="flex items-center gap-3.5">
+                                        <div class="w-12 h-12 rounded-xl bg-emerald-600/10 border border-emerald-500/20 flex items-center justify-center text-emerald-700 text-2xl shrink-0 shadow-sm">
+                                            <i class="fa-solid fa-road"></i>
+                                        </div>
+                                        <div>
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800">
+                                                <i class="fa-solid fa-circle-dot text-[8px] text-emerald-600"></i>
+                                                Mandato 4600017794 de 2024 · RENTAN
+                                            </span>
+                                            <h2 class="text-xl font-black text-slate-900 tracking-tight mt-1">Mantenimientos Subregionales</h2>
+                                            <p class="text-xs text-slate-500 font-medium">Visor de intervenciones viales: corredores, avances semanales, registro fotográfico, ejecución financiera, plazos y pólizas</p>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <button type="button" id="btn-mant-vista-ddf"
+                                            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold uppercase tracking-wide hover:border-emerald-400 hover:text-emerald-800">
+                                            <i class="fa-solid fa-table-list"></i> <span>Contratos DDF</span>
+                                        </button>
+                                        <a id="lnk-visor-mant" target="_blank" rel="noopener"
+                                            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-white text-xs font-bold uppercase tracking-wide shadow-sm"
+                                            style="background:#0B5640">
+                                            <i class="fa-solid fa-up-right-from-square"></i> Abrir en pestaña nueva
+                                        </a>
+                                    </div>
+                                </div>
+                                <iframe id="iframe-visor-mant" title="Visor de intervenciones viales · Mantenimientos Subregionales"
+                                    loading="lazy" referrerpolicy="no-referrer"
+                                    style="display:block;width:100%;height:calc(100vh - 150px);min-height:640px;border:0;background:#F8FAFC"></iframe>
+                            </div>
+                            <script>
+                                (function () {
+                                    // Dirección del visor. Si algún día cambia, solo se edita esta línea.
+                                    var VISOR_MANT = 'https://visor-intervenciones.mandato-vias.workers.dev/';
+                                    var frame = document.getElementById('iframe-visor-mant');
+                                    var enlace = document.getElementById('lnk-visor-mant');
+                                    enlace.href = VISOR_MANT;
+                                    // Carga el visor solo cuando se abre la pestaña (no pesa en el Resumen Ejecutivo)
+                                    function cargar() { if (!frame.getAttribute('src')) frame.setAttribute('src', VISOR_MANT); }
+                                    document.addEventListener('click', function (e) {
+                                        if (e.target.closest && e.target.closest('.tab-btn[data-tab="mantenimientos"]')) cargar();
+                                    }, true);
+                                    var pestana = document.getElementById('tab-mantenimientos');
+                                    new MutationObserver(function () { if (!pestana.classList.contains('hidden')) cargar(); })
+                                        .observe(pestana, { attributes: true, attributeFilter: ['class'] });
+                                    // Botón para ver también la vista anterior del dashboard (contratos DDF clasificados como mantenimientos)
+                                    var btn = document.getElementById('btn-mant-vista-ddf');
+                                    btn.addEventListener('click', function () {
+                                        var orig = document.getElementById('mant-ddf-original');
+                                        var ver = orig.classList.contains('hidden');
+                                        orig.classList.toggle('hidden', !ver);
+                                        btn.querySelector('span').textContent = ver ? 'Ocultar contratos DDF' : 'Contratos DDF';
+                                        if (ver) {
+                                            if (typeof window.renderMantenimientosTab === 'function') window.renderMantenimientosTab();
+                                            orig.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                        }
+                                    });
+                                })();
+                            </script>
+
+                            <!-- Vista anterior del dashboard (contratos DDF de mantenimientos): oculta, se abre con "Contratos DDF" -->
+                            <div id="mant-ddf-original" class="hidden space-y-6">
                             <!-- BANNER EJECUTIVO -->
                             <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4"
                                 style="background: linear-gradient(135deg, #FFFFFF 0%, #F0FDF4 100%);">
@@ -2156,6 +2225,7 @@
                                         contratos...</span>
                                     <div id="mant-table-pagination" class="flex gap-1"></div>
                                 </div>
+                            </div>
                             </div>
                         </div>
                         <!-- Fin tab-mantenimientos -->
