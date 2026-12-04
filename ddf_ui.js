@@ -121,7 +121,8 @@
         const prog = row['PROGRAMADA_CALC'];
         let titulo = s.txt;
         if (e === 'al_dia' || e === 'leve' || e === 'critico') {
-            titulo = `${s.txt} · Programada al ${window.DDF_FECHA_CORTE}: ${DDF_FMT.pct(prog)}`;
+            const origen = row['RETRASO_FUENTE'] === 'sheet' ? 'informe 15-10-2026' : `calculado al ${window.DDF_FECHA_CORTE}`;
+            titulo = `${s.txt} · Programada: ${prog === null || prog === undefined ? SIN_DATO : DDF_FMT.pct(prog)} (${origen})`;
         } else if (row['RETRASO_MOTIVO']) {
             titulo = row['RETRASO_MOTIVO'];
         }
@@ -149,7 +150,7 @@
                 th.className = 'px-5 py-4';
                 th.setAttribute('data-ddf-retraso', '1');
                 th.setAttribute('style', 'background:#F8FAFC;border-bottom:1.5px solid #E2E8F0;width:120px;');
-                th.title = `Ejecución física menos ejecución programada al ${window.DDF_FECHA_CORTE}. Solo contratos en ejecución.`;
+                th.title = `Ejecución física menos ejecución programada, según el informe del ${window.DDF_FECHA_CORTE} (columna % DE RETRASO del Sheet). Si el Sheet no la trae, se calcula al corte. Solo contratos en ejecución.`;
                 th.textContent = 'Retraso';
                 thFis.insertAdjacentElement('afterend', th);
             }
@@ -239,9 +240,10 @@
         div.innerHTML = `
             <div class="text-[10px] font-black uppercase tracking-wider text-slate-600 mb-1">Retraso (corte ${esc(window.DDF_FECHA_CORTE)})</div>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-800">
-                <span>Calculado: ${chipRetraso(row)}</span>
+                <span>Retraso: ${chipRetraso(row)}</span>
                 <span>Programada: <b>${row['PROGRAMADA_CALC'] === null || row['PROGRAMADA_CALC'] === undefined ? SIN_DATO : DDF_FMT.pct(row['PROGRAMADA_CALC'])}</b></span>
-                <span title="Valor de la columna % DE RETRASO del Sheet (se calcula con la fecha de hoy)">Según Sheet: <b>${esc(sheetTxt)}</b></span>
+                <span title="Columna % DE RETRASO del Sheet, copiada del INFORME CONTRATOS 15-10-2026">Según Sheet: <b>${esc(sheetTxt)}</b></span>
+                <span class="text-slate-500">Fuente: ${row['RETRASO_FUENTE'] === 'sheet' ? 'informe 15-10-2026' : 'calculado (el Sheet no trae % de retraso)'}</span>
             </div>
             ${row['RETRASO_MOTIVO'] ? `<div class="mt-1 text-[10px] text-slate-500">${esc(row['RETRASO_MOTIVO'])}</div>` : ''}
             ${obs ? `<div class="mt-2 text-[10px] font-black uppercase tracking-wider text-slate-600">Observaciones</div><div class="text-xs text-slate-700 whitespace-pre-line">${esc(obs)}</div>` : ''}`;
