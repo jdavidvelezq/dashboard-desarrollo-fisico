@@ -4389,7 +4389,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Dark mode setup
         const savedTheme = localStorage.getItem('theme');
-        if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        // El diseño actual es solo claro: el modo oscuro se activa únicamente si se eligió a mano (no por el tema del sistema)
+        if (savedTheme === 'dark') {
             document.documentElement.classList.add('dark');
             const themeIcon = document.getElementById('theme-icon');
             if (themeIcon) themeIcon.classList.replace('fa-moon', 'fa-sun');
