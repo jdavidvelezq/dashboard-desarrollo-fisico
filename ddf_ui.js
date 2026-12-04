@@ -343,7 +343,8 @@
     }
     function programar(n) {
         porRevisar.add(n);
-        if (!pendiente) { pendiente = true; requestAnimationFrame(procesar); }
+        // setTimeout (no requestAnimationFrame): así también corre con la pestaña en segundo plano
+        if (!pendiente) { pendiente = true; setTimeout(procesar, 40); }
     }
     function iniciar() {
         const raiz = document.body;
