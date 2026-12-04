@@ -329,6 +329,149 @@
     document.head.appendChild(css);
 
     // ======================================================================
+    // T6 · Filtros compactos
+    // ======================================================================
+    const FILTROS_PRINCIPALES = ['filter-subregion', 'filter-estado', 'filter-tipo-contrato', 'filter-derivados'];
+    const FILTROS_SECUNDARIOS = ['filter-fuente-financiacion', 'filter-contrato-num', 'filter-municipio',
+        'filter-clasificacion', 'filter-vigencia', 'filter-supervisor'];
+    const ETIQUETA_FILTRO = {
+        'filter-subregion': 'Subregión', 'filter-estado': 'Estado', 'filter-tipo-contrato': 'Tipo',
+        'filter-derivados': 'Contratos', 'filter-fuente-financiacion': 'Fuente', 'filter-contrato-num': 'N° contrato',
+        'filter-municipio': 'Municipio', 'filter-clasificacion': 'Clasificación', 'filter-vigencia': 'Vigencia',
+        'filter-supervisor': 'Supervisor'
+    };
+
+    function valoresFiltro(id) {
+        const sel = document.getElementById(id);
+        if (!sel) return [];
+        if (id === 'filter-derivados') {
+            return sel.value && sel.value !== 'principales' ? [sel.options[sel.selectedIndex].text] : [];
+        }
+        return Array.from(sel.selectedOptions || [])
+            .filter(o => o.value !== '' && !/^todos$/i.test(o.value))
+            .map(o => o.textContent.trim());
+    }
+
+    function limpiarFiltro(id) {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        if (id === 'filter-derivados') {
+            sel.value = 'principales';
+        } else {
+            Array.from(sel.options).forEach(o => { o.selected = false; });
+            if (typeof sel.rebuildCustomDropdown === 'function') sel.rebuildCustomDropdown();
+        }
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function montarFiltrosCompactos() {
+        const panel = document.getElementById('filter-panel-collapsible');
+        const grid = panel && panel.querySelector('.grid');
+        if (!grid || document.getElementById('ddf-mas-filtros')) return;
+        const envoltura = (id) => { const el = document.getElementById(id); return el ? el.closest('.grid > div') : null; };
+
+        // Fila principal: 4 filtros en el orden acordado
+        FILTROS_PRINCIPALES.map(envoltura).filter(Boolean).forEach(w => grid.appendChild(w));
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2';
+
+        // "Más filtros": el resto, oculto por defecto
+        const mas = document.createElement('div');
+        mas.id = 'ddf-mas-filtros';
+        mas.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 pt-3';
+        mas.style.display = 'none'; // (el atributo hidden no basta: la clase grid lo sobrescribe)
+        FILTROS_SECUNDARIOS.map(envoltura).filter(Boolean).forEach(w => mas.appendChild(w));
+
+        const barra = document.createElement('div');
+        barra.className = 'flex flex-wrap items-center gap-2 pt-3';
+        barra.innerHTML = `
+            <button type="button" id="ddf-btn-mas-filtros" aria-expanded="false" aria-controls="ddf-mas-filtros"
+                style="font-size:11px;font-weight:700;color:#0B5640;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:999px;padding:4px 12px;">
+                <i class="fa-solid fa-sliders" style="font-size:10px;margin-right:4px;"></i><span>Más filtros</span>
+            </button>
+            <div id="ddf-chips-filtros" class="flex flex-wrap items-center gap-1.5"></div>`;
+        grid.insertAdjacentElement('afterend', barra);
+        barra.insertAdjacentElement('afterend', mas);
+
+        document.getElementById('ddf-btn-mas-filtros').addEventListener('click', () => {
+            const abrir = mas.style.display === 'none';
+            mas.style.display = abrir ? '' : 'none';
+            document.getElementById('ddf-btn-mas-filtros').setAttribute('aria-expanded', String(abrir));
+            actualizarChips();
+        });
+        panel.addEventListener('change', () => setTimeout(actualizarChips, 0));
+        const reset = document.getElementById('btn-reset-filters');
+        if (reset) reset.addEventListener('click', () => setTimeout(actualizarChips, 300));
+        document.getElementById('ddf-chips-filtros').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-ddf-quitar]');
+            if (b) { limpiarFiltro(b.dataset.ddfQuitar); setTimeout(actualizarChips, 0); }
+            if (e.target.closest('[data-ddf-limpiar-todo]') && reset) reset.click();
+        });
+        actualizarChips();
+    }
+
+    function actualizarChips() {
+        const cont = document.getElementById('ddf-chips-filtros');
+        const btnMas = document.getElementById('ddf-btn-mas-filtros');
+        if (!cont || !btnMas) return;
+        const activos = [...FILTROS_PRINCIPALES, ...FILTROS_SECUNDARIOS]
+            .map(id => ({ id, vals: valoresFiltro(id) })).filter(f => f.vals.length);
+        const nSec = activos.filter(f => FILTROS_SECUNDARIOS.includes(f.id)).length;
+        const abierto = document.getElementById('ddf-mas-filtros').style.display !== 'none';
+        const txtMas = (abierto ? 'Menos filtros' : 'Más filtros') + (nSec ? ` (${nSec})` : '');
+        const span = btnMas.querySelector('span');
+        if (span.textContent !== txtMas) span.textContent = txtMas;
+        const html = activos.map(f => {
+            const v = f.vals.length > 2 ? `${f.vals.slice(0, 2).join(', ')} +${f.vals.length - 2}` : f.vals.join(', ');
+            return `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#334155;background:#F1F5F9;border:1px solid #E2E8F0;border-radius:999px;padding:3px 4px 3px 10px;" title="${esc(f.vals.join(', '))}">
+                ${esc(ETIQUETA_FILTRO[f.id])}: ${esc(v)}
+                <button type="button" data-ddf-quitar="${f.id}" aria-label="Quitar filtro ${esc(ETIQUETA_FILTRO[f.id])}"
+                    style="width:18px;height:18px;border-radius:999px;color:#64748B;line-height:1;">✕</button></span>`;
+        }).join('') + (activos.length ? `<button type="button" data-ddf-limpiar-todo style="font-size:11px;font-weight:700;color:#0B5640;text-decoration:underline;margin-left:4px;">Limpiar todo</button>` : '');
+        if (cont.dataset.html !== html) { cont.innerHTML = html; cont.dataset.html = html; }
+    }
+
+    // ======================================================================
+    // T7 · Orden del Resumen e índice de secciones
+    // ======================================================================
+    function reordenarResumen() {
+        const tab = document.getElementById('tab-resumen');
+        if (!tab || document.getElementById('ddf-indice')) return;
+        const tabla = tab.querySelector(':scope > section.table-section');
+        const resumenCard = document.getElementById('summary-card-container');
+        const kpis = document.getElementById('kpi-total') && document.getElementById('kpi-total').closest('#tab-resumen > section');
+        const mapa = tab.querySelector(':scope > section.grid');
+        const graficos = document.getElementById('section-charts-territorial');
+        const filtros = tab.querySelector(':scope > section.filter-section');
+        if (!tabla || !resumenCard || !kpis || !filtros) return;
+
+        // Nuevo orden: KPIs → (ficha resumen) → Directorio → Mapa y alertas → Gráficos
+        resumenCard.insertAdjacentElement('afterend', tabla);
+
+        if (!kpis.id) kpis.id = 'ddf-sec-resumen';
+        if (!tabla.id) tabla.id = 'ddf-sec-contratos';
+        if (mapa && !mapa.id) mapa.id = 'ddf-sec-mapa';
+        const secciones = [
+            [kpis.id, 'Resumen'], [tabla.id, 'Contratos'],
+            mapa ? [mapa.id, 'Mapa y alertas'] : null, graficos ? [graficos.id, 'Gráficos'] : null
+        ].filter(Boolean);
+        const nav = document.createElement('nav');
+        nav.id = 'ddf-indice';
+        nav.setAttribute('aria-label', 'Secciones del resumen');
+        nav.className = 'flex flex-wrap items-center gap-1';
+        nav.style.cssText = 'margin-top:10px;padding:0 4px;font-size:12px;font-weight:600;';
+        nav.innerHTML = secciones.map(([id, txt], i) =>
+            `${i ? '<span style="color:#CBD5E1">·</span>' : ''}<a href="#${id}" data-ddf-ir="${id}" style="color:#0B5640;padding:2px 6px;border-radius:6px;">${txt}</a>`).join('');
+        filtros.insertAdjacentElement('afterend', nav);
+        nav.addEventListener('click', (e) => {
+            const a = e.target.closest('[data-ddf-ir]');
+            if (!a) return;
+            e.preventDefault();
+            const dest = document.getElementById(a.dataset.ddfIr);
+            if (dest) dest.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }
+
+    // ======================================================================
     // Arranque: observador único
     // ======================================================================
     let pendiente = false;
@@ -340,6 +483,7 @@
         try { nodos.forEach(normalizarNodo); } catch (e) { console.warn('[DDF UI] Normalizador:', e); }
         try { TARJETAS_DINERO.forEach(id => abreviarTarjeta(document.getElementById(id))); } catch (e) { /* noop */ }
         try { if (window.rawData && window.rawData.length) actualizarTarjetaRetraso(); } catch (e) { console.warn('[DDF UI] Tarjeta retraso:', e); }
+        try { actualizarChips(); } catch (e) { /* noop */ }
     }
     function programar(n) {
         porRevisar.add(n);
@@ -348,6 +492,8 @@
     }
     function iniciar() {
         const raiz = document.body;
+        try { montarFiltrosCompactos(); } catch (e) { console.warn('[DDF UI] Filtros compactos:', e); }
+        try { reordenarResumen(); } catch (e) { console.warn('[DDF UI] Orden del resumen:', e); }
         programar(raiz);
         new MutationObserver(muts => {
             for (const m of muts) {
@@ -359,5 +505,5 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
     else iniciar();
 
-    console.info('[DDF UI] Ajustes de interfaz v1 cargados.');
+    console.info('[DDF UI] Ajustes de interfaz v1.1 cargados.');
 })();
