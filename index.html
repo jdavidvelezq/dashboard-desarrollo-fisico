@@ -751,7 +751,7 @@
                                                         intervenida</p>
                                                 </div>
                                             </div>
-                                            <div class="flex items-center gap-1.5">
+                                            <div class="hidden" data-ddf="t2-oculto" aria-hidden="true">
                                                 <span id="progress-remaining-text"
                                                     class="text-[9px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/50 px-1.5 py-0.5 rounded">Falta:
                                                     --</span>
@@ -774,8 +774,8 @@
                                             </div>
                                         </div>
 
-                                        <!-- 3 Cajas Homogéneas de Valores -->
-                                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
+                                        <!-- Cajas de valores (T2: 2 cajas; cuatrienio oculto hasta tener columna propia) -->
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
                                             <!-- Caja 1: Avance Físico Global -->
                                             <div
                                                 class="flex flex-col justify-between gap-1 p-2.5 rounded-xl bg-slate-50 border border-slate-100 min-h-[66px]">
@@ -784,10 +784,11 @@
                                                         class="text-[10px] font-bold text-slate-600 truncate flex items-center gap-1 uppercase tracking-wide">
                                                         <span
                                                             class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                                                        Avance Físico
+                                                        Avance en km
                                                     </span>
                                                     <span
-                                                        class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Global</span>
+                                                        class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0"
+                                                        title="Km ejecutados divididos por km contratados de los contratos filtrados">Ejec. ÷ contr.</span>
                                                 </div>
                                                 <h3 class="text-sm font-extrabold text-emerald-900 truncate tracking-tight"
                                                     id="progress-percentage-val">0%</h3>
@@ -821,7 +822,7 @@
                                                     <h3 class="text-sm font-extrabold text-emerald-900 truncate tracking-tight"
                                                         id="tot-lon-eje-text">0.00 km</h3>
                                                     <span class="text-[9px] text-slate-500 font-semibold truncate">de
-                                                        <span id="tot-lon-con-text">0.00 km</span></span>
+                                                        <span id="tot-lon-con-text">0.00 km</span> contratados</span>
                                                 </div>
 
                                                 <div class="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
@@ -832,7 +833,7 @@
                                             </div>
 
                                             <!-- Caja 3: Longitud Ejecutada Cuatrenio -->
-                                            <div id="card-metric-cuatrenio"
+                                            <div id="card-metric-cuatrenio" hidden style="display:none"
                                                 class="flex flex-col justify-between gap-1 p-2.5 rounded-xl border border-slate-100 bg-slate-50 min-h-[66px] transition-all duration-200"
                                                 title="Longitud ejecutada en el cuatrienio 2024–2027">
                                                 <div class="flex items-center justify-between gap-1">
@@ -3732,8 +3733,9 @@
     </div>
 
     <!-- SCRIPTS INSTITUCIONALES -->
-    <script src="script.js?v=3.0.0"></script>
-    <script src="ddf_service.js?v=3.1.0"></script>
+    <script src="script.js?v=3.0.1"></script>
+    <script src="ddf_service.js?v=3.2.0"></script>
+    <script src="ddf_ui.js?v=1.0.0"></script>
 
     <!-- Script de soporte UI -->
     <script>
