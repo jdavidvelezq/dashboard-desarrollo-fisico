@@ -151,6 +151,62 @@
         return isNaN(n) ? 0 : n;
     };
 
+    // ===== T3 · % de retraso calculado =====
+    // Fecha de corte de los datos del tablero (dd/mm/aaaa). Cambiar aquí cuando se actualice el corte.
+    window.DDF_FECHA_CORTE = window.DDF_FECHA_CORTE || '15/10/2026';
+
+    // 'dd/mm/aaaa' -> Date (UTC) o null
+    window.ddfFechaDMY = function (s) {
+        const m = String(s || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (!m) return null;
+        const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+        const dt = new Date(Date.UTC(y, mo - 1, d));
+        return (dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) ? dt : null;
+    };
+
+    // Devuelve { programada (0–1 | null), retraso (fracción | null), estado, motivo, fechasARevisar }
+    // estado: 'al_dia' | 'leve' | 'critico' | 'no_aplica' | 'sin_dato'
+    window.calcularRetrasoDDF = function ({ estado, fechaInicio, fechaFin, fisicaCruda }) {
+        const corte = window.ddfFechaDMY(window.DDF_FECHA_CORTE);
+        const ini = window.ddfFechaDMY(fechaInicio);
+        const fin = window.ddfFechaDMY(fechaFin);
+
+        // Ejecución física: solo si la celda trae un número (no vacío, no "N/A")
+        let fisica = null;
+        const crudo = String(fisicaCruda === undefined || fisicaCruda === null ? '' : fisicaCruda).trim();
+        if (crudo !== '' && /\d/.test(crudo) && !/[a-z]/i.test(crudo.replace('%', ''))) {
+            const n = window.parseNumClean(crudo.replace('%', ''));
+            // Mismo criterio que el resto del tablero: valores ≤ 1 son fracción, mayores son porcentaje
+            fisica = crudo.includes('%') ? n / 100 : (n > 1 ? n / 100 : n);
+        }
+
+        let fechasARevisar = false;
+        if (ini && fin && fin < ini) fechasARevisar = true;
+        if (ini && corte && ini > corte && fisica !== null && fisica > 0) fechasARevisar = true;
+
+        let programada = null;
+        if (ini && fin && corte && fin > ini) {
+            programada = Math.min(1, Math.max(0, (corte - ini) / (fin - ini)));
+        }
+
+        const enEjecucion = String(estado || '').toUpperCase().includes('EJECUCI');
+        if (!enEjecucion) {
+            return { programada, retraso: null, estado: 'no_aplica', motivo: 'Solo se calcula para contratos en ejecución', fechasARevisar };
+        }
+        if (fechasARevisar) {
+            return { programada: null, retraso: null, estado: 'sin_dato', motivo: 'Revisar fechas en el Sheet', fechasARevisar };
+        }
+        if (fisica === null) {
+            return { programada, retraso: null, estado: 'sin_dato', motivo: 'Sin ejecución física en el Sheet', fechasARevisar };
+        }
+        if (programada === null) {
+            return { programada, retraso: null, estado: 'sin_dato', motivo: 'Faltan fechas de inicio o fin', fechasARevisar };
+        }
+        const retraso = fisica - programada;
+        const est = retraso >= 0 ? 'al_dia' : (retraso >= -0.10 ? 'leve' : 'critico');
+        return { programada, retraso, estado: est, motivo: '', fechasARevisar };
+    };
+
     // Normalizador de indicadores
     window.normalizarIndicador = function (ind) {
         if (!ind) return "";
@@ -432,7 +488,24 @@
             const tieneDerivadosSheet = esFilaDerivada ? '' : String(c('DERIVADO') || '').trim().toUpperCase();
             const obsDerivado = String(c('OBSERVACIÓN DERIVADO', 'OBSERVACION DERIVADO') || '').trim();
 
+            // T3 · Programada y retraso calculados a la fecha de corte (no con la fecha de hoy).
+            const retraso = window.calcularRetrasoDDF({
+                estado,
+                fechaInicio,
+                fechaFin,
+                fisicaCruda: c('EJECUCIÓN FÍSICA', 'EJECUCION FISICA', '% EJECUCION FISICA')
+            });
+            const retrasoSheetCrudo = c('% DE RETRASO', '% DE RETRASO ');
+            const observacionesGenerales = String(c('OBSERVACIONES') || '').trim();
+
             return Object.assign({}, row, {
+                'PROGRAMADA_CALC': retraso.programada,
+                'RETRASO_CALC': retraso.retraso,
+                'RETRASO_ESTADO': retraso.estado,
+                'RETRASO_MOTIVO': retraso.motivo,
+                'FECHAS_A_REVISAR': retraso.fechasARevisar,
+                '% DE RETRASO (SHEET)': retrasoSheetCrudo === '' ? null : window.parseNumClean(retrasoSheetCrudo),
+                'OBSERVACIONES GENERALES': observacionesGenerales,
                 'N° CONTRATO': nContrato,
                 'CONVENIO': nContrato,
                 'NUMERO_CONTRATO': nContrato,
