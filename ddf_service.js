@@ -207,6 +207,31 @@
         return { programada, retraso, estado: est, motivo: '', fechasARevisar };
     };
 
+    // Valor numérico de una celda de porcentaje del Sheet (fracción). null si está vacía o no es número.
+    window.ddfFraccionSheet = function (v) {
+        if (v === null || v === undefined) return null;
+        if (typeof v === 'number') return isNaN(v) ? null : v;
+        const s = String(v).trim();
+        if (s === '' || !/\d/.test(s) || /[a-z]/i.test(s.replace('%', ''))) return null;
+        const n = window.parseNumClean(s.replace('%', ''));
+        return s.includes('%') ? n / 100 : n;
+    };
+
+    // % de retraso tomado del Sheet (columnas EJECUCIÓN FÍSICA PROGRAMADA y % DE RETRASO, copiadas del
+    // INFORME CONTRATOS 15-10-2026). Devuelve null si la fila no trae retraso, para usar el cálculo.
+    window.retrasoDesdeSheetDDF = function ({ estado, retrasoCrudo, programadaCruda }) {
+        const retraso = window.ddfFraccionSheet(retrasoCrudo);
+        if (retraso === null) return null;
+        const programada = window.ddfFraccionSheet(programadaCruda);
+        const fuente = 'sheet';
+        const enEjecucion = String(estado || '').toUpperCase().includes('EJECUCI');
+        if (!enEjecucion) {
+            return { programada, retraso: null, estado: 'no_aplica', motivo: 'Solo se cuenta para contratos en ejecución', fechasARevisar: false, fuente };
+        }
+        const est = retraso >= 0 ? 'al_dia' : (retraso >= -0.10 ? 'leve' : 'critico');
+        return { programada, retraso, estado: est, motivo: '', fechasARevisar: false, fuente };
+    };
+
     // Normalizador de indicadores
     window.normalizarIndicador = function (ind) {
         if (!ind) return "";
@@ -485,17 +510,23 @@
             // En CONSOLIDADO, la columna DERIVADO dice SI/NO (si el contrato tiene derivados).
             const esFilaDerivada = row['HOJA ORIGEN'] === 'CONTRATOS DERIVADOS';
             const derivadoDe = esFilaDerivada ? window.formatContractNumber(c('CONTRATO PADRE', 'N° CONTRATO PADRE')) : '';
-            const tieneDerivadosSheet = esFilaDerivada ? '' : String(c('DERIVADO') || '').trim().toUpperCase();
+            const tieneDerivadosSheet = esFilaDerivada ? '' : String(c('TIENE DERIVADOS', 'DERIVADO') || '').trim().toUpperCase();
             const obsDerivado = String(c('OBSERVACIÓN DERIVADO', 'OBSERVACION DERIVADO') || '').trim();
 
-            // T3 · Programada y retraso calculados a la fecha de corte (no con la fecha de hoy).
-            const retraso = window.calcularRetrasoDDF({
+            // T3 · Programada y % de retraso. Prioridad: valores del Sheet (copiados del INFORME CONTRATOS
+            // 15-10-2026). Si el Sheet no los trae, se calculan a la fecha de corte (no con la fecha de hoy).
+            const retrasoSheetCrudo = c('% DE RETRASO', '% DE RETRASO ');
+            const programadaSheetCruda = c('EJECUCIÓN FÍSICA PROGRAMADA', 'EJECUCION FISICA PROGRAMADA');
+            const retraso = window.retrasoDesdeSheetDDF({
+                estado,
+                retrasoCrudo: retrasoSheetCrudo,
+                programadaCruda: programadaSheetCruda
+            }) || window.calcularRetrasoDDF({
                 estado,
                 fechaInicio,
                 fechaFin,
                 fisicaCruda: c('EJECUCIÓN FÍSICA', 'EJECUCION FISICA', '% EJECUCION FISICA')
             });
-            const retrasoSheetCrudo = c('% DE RETRASO', '% DE RETRASO ');
             const observacionesGenerales = String(c('OBSERVACIONES') || '').trim();
 
             return Object.assign({}, row, {
@@ -504,6 +535,7 @@
                 'RETRASO_ESTADO': retraso.estado,
                 'RETRASO_MOTIVO': retraso.motivo,
                 'FECHAS_A_REVISAR': retraso.fechasARevisar,
+                'RETRASO_FUENTE': retraso.fuente || 'calculado',
                 '% DE RETRASO (SHEET)': retrasoSheetCrudo === '' ? null : window.parseNumClean(retrasoSheetCrudo),
                 'OBSERVACIONES GENERALES': observacionesGenerales,
                 'N° CONTRATO': nContrato,
